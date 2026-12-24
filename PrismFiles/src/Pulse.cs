@@ -213,8 +213,37 @@ class Pulse {
         } catch(Exception) {}
     }
 
+    // created by prism.macroworks.co.uk
+    // The watcher never opens an audio device or starts Spotify itself.
+    static void Watch() {
+        string exe = System.Reflection.Assembly.GetExecutingAssembly().Location;
+        string expected = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Spotify\Spotify.exe");
+        int session = Process.GetCurrentProcess().SessionId;
+        bool first;
+        using (var guard = new Mutex(true, @"Local\PrismWatch_" + exe.GetHashCode(), out first)) {
+            if (!first) return;
+            while (System.IO.File.Exists(exe)) {
+                bool running = false;
+                foreach (Process p in Process.GetProcessesByName("Spotify")) {
+                    using(p) try {
+                        if (p.SessionId == session && String.Equals(p.MainModule.FileName,expected,StringComparison.OrdinalIgnoreCase))
+                            running = true;
+                    } catch (Exception) {}
+                }
+                if (running) {
+                    try {
+                        using (var helper = Process.Start(exe, "--attach")) helper.WaitForExit();
+                    } catch (Exception) {}
+                    Thread.Sleep(3000);
+                }
+                Thread.Sleep(1500);
+            }
+        }
+    }
     static void Main(string[] args) {
-        if(Array.IndexOf(args,"--test")<0 && Process.GetProcessesByName("Spotify").Length==0) { try { Process.Start(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),@"Spotify\Spotify.exe")); } catch { return; } }
+        if (Array.IndexOf(args,"--watch")>=0) { Watch(); return; }
+        if (Array.IndexOf(args,"--attach")>=0 && Process.GetProcessesByName("Spotify").Length==0) return;
+        if(args.Length==0 && Process.GetProcessesByName("Spotify").Length==0) { try { Process.Start(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),@"Spotify\Spotify.exe")); } catch { return; } }
         bool first; using(var guard=new Mutex(true,@"Local\SpotifyPulse17865",out first)) { if(!first) return; StartServer(args); }
     }
     static void StartServer(string[] args) {

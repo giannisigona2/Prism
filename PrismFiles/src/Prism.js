@@ -1602,170 +1602,6 @@ THE SOFTWARE.
       transition = 0;
     // created by prism.macroworks.co.uk
     // Perspective light trails. Keep the centre open for the current word.
-    function festival(g, W, H, t, k, drop, bass, winter, name) {
-      const { cos, sin, PI } = Math,
-        T = 2 * PI;
-      const palette = winter
-        ? ["#f83e56", "#ffe493", "#38dba1", "#c3faff"]
-        : ["#ffbd4d", "#e596ff", "#48ceff", "#fff3c5"];
-      const burst = name === "supernova",
-        drive = Math.min(1, k * 0.6 + drop * 0.9);
-      const phase = t * 0.63,
-        bank = sin(t * 0.51) * 0.19 + drive * 0.09;
-      g.translate(W / 2 + sin(t * 0.7) * W * 0.047, H * 0.48 + cos(t * 0.6) * 34);
-      g.rotate(bank);
-      g.globalCompositeOperation = "lighter";
-      g.lineJoin = "round";
-      const focal = (450 + drive * 70) * (1 + bass * 0.05);
-      function project(x, y, z) {
-        const f = focal / Math.max(0.24, z);
-        return [x * f, y * f, f];
-      }
-      function ornament(x, y, r, i) {
-        g.save();
-        g.translate(x, y);
-        g.rotate(t + i);
-        g.fillStyle = palette[i % 4];
-        if (winter && i % 3 === 0) {
-          g.beginPath();
-          g.arc(0, 0, r, 0, T);
-          g.fill();
-          g.fillStyle = "#ffffffbf";
-          g.beginPath();
-          g.arc(-r * 0.3, -r * 0.36, r * 0.22, 0, T);
-          g.fill();
-          g.fillRect(-r * 0.25, -1.2 * r, r * 0.5, r * 0.3);
-        } else if (winter || i % 3 === 1) {
-          g.beginPath();
-          for (let j = 0; j < 10; j++) {
-            const a = (T * j) / 10,
-              l = r * (j % 2 ? 0.42 : 1);
-            g.lineTo(l * cos(a), l * sin(a));
-          }
-          g.closePath();
-          g.fill();
-        } else {
-          g.scale(cos(t * 2 + i), 1);
-          g.fillRect(-r * 0.4, -r, r * 0.8, 2 * r);
-        }
-        g.restore();
-      }
-      const gates = ["echo", "prism", "poster", "eclipse"].includes(name);
-      for (let i = 0; i < (gates ? 13 : 8); i++) {
-        const v = (T * i) / 8,
-          side = i % 2 ? 1 : -1,
-          depth = 1 - ((i / 13 + t * 0.17) % 1);
-        let last;
-        g.beginPath();
-        for (let j = 0; j <= 64; j++) {
-          const u = j / 64,
-            a = u * T,
-            b = v + phase + u * 5,
-            s = 1 + drive * 0.14 * sin(3 * a + t * 4);
-          let x,
-            y,
-            z = 0.38 + u * 4;
-          switch (name) {
-            case "helix":
-              x = cos(b) * s;
-              y = sin(b) * s;
-              break;
-            case "slipstream":
-              x = side * (0.82 + sin(b) * 0.24);
-              y = (i - 3.5) * 0.26 + sin(u * 3 + t) * 0.32;
-              break;
-            case "shatter":
-              x = cos(v + phase) * (1 + sin(j * 1.9 + i) * 0.16);
-              y = sin(v + phase) * (1 + cos(j * 1.8) * 0.18);
-              break;
-            case "corona":
-              x = cos(a) * s;
-              y = sin(a) * s;
-              z = 1.15 + 0.41 * sin(a * 6 + v + t * 2);
-              break;
-            case "canyon":
-              x = side * (1 + i * 0.05 + sin(3 * u + t) * 0.44);
-              y = 0.68 - i * 0.2 + cos(a * 4 + t) * bass * 0.16;
-              break;
-            case "loom":
-              x = (u - 0.5) * 4;
-              y = side * (0.58 + 0.17 * sin(b * 2));
-              z = 1 + 0.48 * cos(b);
-              break;
-            case "prism":
-            case "poster":
-            case "echo":
-            case "eclipse": {
-              const n = { prism: 3, poster: 4, echo: 8, eclipse: 64 }[name],
-                p = u * n,
-                h = Math.floor(p),
-                f = p - h;
-              const r = phase * (name === "poster" ? 0.12 : 1) + depth * 1.8 + (T * h) / n;
-              x = cos(r) * (1 - f) + cos(r + T / n) * f;
-              y = sin(r) * (1 - f) + sin(r + T / n) * f;
-              z = 0.33 + depth * 2.3 + (name === "eclipse" ? 0.23 * sin(a + phase) : 0);
-              break;
-            }
-            case "sleeve":
-              x = cos(a);
-              y = sin(a) * cos(v + phase);
-              z = 1.3 + 0.6 * sin(a) * sin(v + phase);
-              break;
-            case "orbit":
-              x = 1.42 * cos(a);
-              y = sin(a) * 0.38 + side * 0.26;
-              z = 1.22 + 0.74 * sin(a) + 0.14 * cos(v + t);
-              break;
-            case "fold":
-              x = (u - 0.5) * 4;
-              y = side * (0.45 + Math.abs(sin(b)) * 0.4);
-              z = 1 + 0.5 * cos(a + v);
-              break;
-            case "parallax":
-              x = side * (0.9 + sin(a + t) * 0.15);
-              y = (u - 0.5) * 3;
-              z = 0.7 + (i % 4) * 0.38;
-              break;
-            case "supernova":
-              x = cos(v + t) * s;
-              y = sin(v + t) * s;
-              z = 0.22 + u * 2.6;
-              break;
-            default:
-              x = (i - 3.5) * 0.43;
-              y = 0.65 + sin(b) * 0.19;
-              break;
-          }
-          last = project(x, y, z);
-          g.lineTo(last[0], last[1]);
-        }
-        g.strokeStyle = palette[i % 4];
-        g.globalAlpha = (gates ? 1 - depth : 0.75) * (0.26 + drive * 0.35);
-        g.lineWidth = 1.5 + drive * 3;
-        g.stroke();
-        g.globalAlpha *= 0.2;
-        g.lineWidth = 9 + drive * 10;
-        g.stroke();
-      }
-      for (let i = 0; i < (burst ? 220 : 110); i++) {
-        const z = 0.32 + ((((i * 0.618 - t * (burst ? 0.81 : 0.27)) % 1) + 1) % 1) * 3.3;
-        const a = i * 2.4 + phase * (name === "orbit" ? 1 : 0.24) + z * (name === "helix" ? 2 : 0.16);
-        const radius = (0.72 + (i % 13) * 0.09) * (1 + drive * 0.22);
-        const [x, y, f] = project(radius * cos(a), radius * sin(a), z);
-        if (Math.abs(x) > W * 0.61 || Math.abs(y) > H * 0.7) continue;
-        g.globalAlpha = Math.min(0.95, (3.62 - z) * 0.35) * Math.min(1, Math.hypot(x, y) / 330);
-        if (burst || name === "slipstream") {
-          g.strokeStyle = palette[i % 4];
-          g.lineWidth = 2;
-          g.beginPath();
-          g.moveTo(x, y);
-          g.lineTo(x * 1.24, y * 1.24);
-          g.stroke();
-        }
-        ornament(x, y, Math.min(34, f * (0.013 + (i % 4) * 0.005)), i);
-      }
-    }
-
     function seasons(canvas) {
       const c = canvas.getContext("2d"),
         { sin, cos, PI } = Math,
@@ -2081,6 +1917,223 @@ THE SOFTWARE.
         }
         g.restore();
       }
+      // created by prism.macroworks.co.uk
+      function evergreen(x, y, h, u, k) {
+        g.save();
+        g.translate(x, y);
+        g.scale(h / 500, h / 500);
+        rect(-15, -110, 30, 110, "#442432");
+        for (let j = 7; j >= 0; j--) {
+          const r = 42 + j * 17,
+            b = -388 + j * 48;
+          for (let m = 0; m < 3; m++) {
+            const z = b - m * 10,
+              w = r - m * 4;
+            const f = g.createLinearGradient(-w, 0, w, 0);
+            f.addColorStop(0, "#0b2736");
+            f.addColorStop(0.65, m === 2 ? "#338370" : "#154f47");
+            f.addColorStop(1, "#09263a");
+            const p = [0, z - 109];
+            for (let l = 0; l <= 24; l++) {
+              const q = l / 12 - 1;
+              p.push(q * w, z - 22 * q * q + (l % 2 ? 0 : 12));
+            }
+            poly(f, ...p);
+          }
+          for (let i = 0; i < 19; i++) {
+            const q = i / 9 - 1,
+              X = q * r * 0.83,
+              Y = b - 21 - q * q * 28 + sin(j) * q * 16;
+            const col = ["#ffd688", "#ff5062", "#a4ebef", "#f8a641"][(i + j) % 4];
+            if (i) line(X - r * 0.093, Y + q * 5, X, Y, "#f4b759", 1.7);
+            if (i % 3 === 1) {
+              dot(X, Y, 7, col);
+              dot(X - 2, Y - 2, 2, "#fffce2");
+            } else dot(X, Y, 2 + 2 * k, "#fff3b3");
+            if (sin(i * 21 + j + u * 3) > 0.58) glow(X, Y, 18 + k * 12, col + "94");
+          }
+        }
+        glow(0, -493, 92 + k * 30, "#ffc443cb");
+        const v = [];
+        for (let j = 0; j < 10; j++) {
+          const r = j % 2 ? 14 : 35;
+          v.push(r * sin((j * PI) / 5), -493 - r * cos((j * PI) / 5));
+        }
+        poly("#ffefaa", ...v);
+        for (let j = 0; j < 7; j++) {
+          const X = -143 + j * 39,
+            Y = -44 - 17 * sin(j * 8);
+          rect(X, Y, 39, -Y, ["#ba2640", "#ecbc65", "#337d87"][j % 3]);
+          rect(X + 16, Y, 6, -Y, gold);
+          rect(X, Y + 8, 39, 4, gold);
+          for (const s of [-1, 1]) dot(X + 19 + s * 6, Y - 4, 6, gold);
+        }
+        g.restore();
+      }
+      function express(u, k, style) {
+        const speed = 132,
+          front = ((u * speed + W * 0.7) % (W + 1390)) - 110;
+        const road = (x) => 792 + 32 * sin(x * 0.003 + style * 0.32);
+        for (let i = 0; i < W + 8; i += 12) {
+          const y = road(i);
+          rect(i, y, 13, 140, "#305475");
+          rect(i, y, 13, 7, "#f9faf7");
+          if (i % 96 === 0) {
+            rect(i, y + 10, 75, 120, "#142d52");
+            dot(i + 37, y + 44, 37, "#142d52");
+          }
+        }
+        for (let j = 6; j >= 0; j--) {
+          const x = front - j * 179;
+          if (x < -130 || x > W + 180) continue;
+          g.save();
+          g.translate(x, road(x));
+          g.rotate(0.096 * cos(x * 0.003 + style * 0.32));
+          rect(-96, -24, 185, 9, "#171c2c");
+          const body = j % 2 ? "#86273b" : "#164447";
+          rect(-81, -81, j ? 165 : 65, 58, body);
+          rect(-84, -87, j ? 171 : 71, 10, "#081628");
+          rect(-84, -90, j ? 171 : 71, 5, snow);
+          for (let l = 0; l < (j ? 6 : 2); l++) {
+            const X = -72 + l * 26;
+            rect(X, -70, 18, 28, "#ffbb52");
+            rect(X + 2, -69, 14, 19, "#fff2b6");
+            rect(X + 8, -70, 2, 28, body);
+            glow(X + 9, -58, 28, "#ffb64666");
+          }
+          if (!j) {
+            rect(-19, -60, 93, 36, "#172439");
+            rect(46, -87, 17, 32, "#162237");
+            rect(41, -91, 27, 8, "#b93940");
+            for (let n = 0; n < 4; n++) rect(n * 24 - 12, -60, 4, 36, gold);
+            poly("#fff3b739", 73, -53, 270, -98, 270, -14, 73, -40);
+            glow(77, -47, 69, "#ffb135be");
+            dot(76, -47, 9, snow);
+            for (let n = 0; n < 19; n++) {
+              const f = (u * 0.64 + n / 19) % 1;
+              g.globalAlpha = (1 - f) * 0.45;
+              dot(53 - 222 * f, -96 - 135 * f + 9 * sin(f * 21 + u), 8 + f * 44, "#dfebfc");
+            }
+            g.globalAlpha = 1;
+          }
+          rect(-81, -32, 160, 4, gold);
+          for (const X of [-57, -22, 21, 56]) {
+            dot(X, -13, 15, "#142337");
+            dot(X, -13, 11, "#b2383d");
+            dot(X + 7 * cos(u * 10), -13 + 7 * sin(u * 10), 3, gold);
+          }
+          line(
+            -57 + 7 * cos(u * 10),
+            -13 + 7 * sin(u * 10),
+            56 + 7 * cos(u * 10),
+            -13 + 7 * sin(u * 10),
+            gold,
+            3,
+          );
+          g.restore();
+        }
+      }
+      function wheel(x, y, r, u, k, variant) {
+        g.save();
+        g.translate(x, y);
+        for (const s of [-1, 1]) {
+          line(0, 0, s * r * 0.55, r * 1.45, "#171329", 16);
+          line(0, 0, s * r * 0.55, r * 1.45, gold, 2);
+        }
+        for (const size of [0.22, 0.89, 0.94, 1]) {
+          g.beginPath();
+          g.arc(0, 0, r * size, 0, T);
+          g.strokeStyle = size === 1 ? "#ffe9b5" : "#df8b8299";
+          g.lineWidth = 2;
+          g.stroke();
+        }
+        for (let i = 0; i < 32; i++) {
+          const a = (T * i) / 32 + u * 0.096,
+            X = cos(a) * r,
+            Y = sin(a) * r,
+            col = ["#ffbf69", "#ff78bb", "#7becff", "#fff3af"][(i + variant) % 4];
+          line(0, 0, X, Y, col + "88", 1.4);
+          line(X, Y, r * 0.89 * cos(a + 0.196), r * 0.89 * sin(a + 0.196), "#ffdcb277", 1);
+          if (i % 2 === 0) {
+            rect(X - 9, Y, 18, 13, "#2c163e");
+            rect(X - 7, Y + 2, 14, 6, col);
+            rect(X - 10, Y - 2, 20, 3, gold);
+          }
+          for (let n = 1; n < 9; n++)
+            dot((X * n) / 9, (Y * n) / 9, 1.6, sin(a * 4 - u * 3 + n) > 0.1 ? col : "#786385");
+          glow(X, Y, 16 + k * 18, col + "a0");
+          dot(X, Y, 3, snow);
+        }
+        glow(0, 0, 55, "#ffbd7499");
+        dot(0, 0, 12, gold);
+        g.restore();
+      }
+      const water = document.createElement("canvas");
+      const surface = water.getContext("2d");
+      function harbour(u, k, variant, soft) {
+        const col = ["#f5b56a", "#ff73ac", "#64cfff", "#caa8ff"][variant % 4];
+        for (let i = 0; i < 6; i++) {
+          const x = ((i + 0.5) * W) / 6,
+            dx = sin(u * 0.45 + i) * 290;
+          const f = g.createLinearGradient(0, 127, 0, 710);
+          f.addColorStop(0, col + "00");
+          f.addColorStop(1, col + "52");
+          poly(f, x, 745, x + dx - 92, 115, x + dx + 92, 115);
+        }
+        wheel(W * (0.16 + 0.018 * sin(u * 0.23)), 608, Math.min(W * 0.139, 179), u, k, variant);
+        for (let j = 0; j < 5; j++) {
+          const x = W * 0.854 + (j - 2) * 41,
+            y = 352 + Math.abs(j - 2) * 88;
+          rect(x - 20, y, 40, 808 - y, "#100f28");
+          for (let i = 0; i < 4; i++)
+            line(x - 17 + i * 11, y + 12, x - 17 + i * 11, 799, i % 3 ? col + "70" : gold, 2);
+          for (let l = 0; l < 5; l++) rect(x - 22 + l * 3, y - l * 8, 44 - l * 6, 4, gold);
+          line(x, y - 32, x, y - 90, gold, 2);
+          glow(x, y - 90, 21 + 12 * k, col + "95");
+        }
+        if (!soft)
+          for (let j = 0; j < 8; j++) {
+            const base = W * (0.06 + 0.125 * j);
+            for (let n = 0; n < 30; n++) {
+              const f = (u * 0.76 + n * 0.618 + j * 0.11) % 1,
+                h = (120 + 130 * sin(j * 3 + variant) ** 2 + 80 * k) * (1 - (2 * f - 1) ** 2);
+              const x = base + (sin(n * 9) * 67 + 38 * cos(j)) * f;
+              line(x, 806 - h, x + 1, 810 - h + 8 * (1 - 2 * f), n % 3 ? gold : col, 1.9);
+            }
+          }
+        // Reflect the actual skyline, fireworks and moving wheel in broken strips.
+        const scale = g.canvas.height / H;
+        if (water.width !== Math.min(960, g.canvas.width) || water.height !== 96) {
+          water.width = Math.min(960, g.canvas.width);
+          water.height = 96;
+        }
+        surface.drawImage(g.canvas, 0, 330 * scale, g.canvas.width, 480 * scale, 0, 0, water.width, 96);
+        for (let i = 0; i < 32; i++) {
+          const offset = sin(i * 2 + u * 3) * (2 + i * 0.39);
+          g.globalAlpha = 0.51 - i * 0.012;
+          g.drawImage(water, 0, 93 - i * 3, water.width, 3, offset, 805 + i * 3, W, 3.4);
+        }
+        g.globalAlpha = 1;
+      }
+      function lanterns(u, k, variant) {
+        for (let i = 0; i < 24; i++) {
+          const [x, y, z, a] = stars[60 + i],
+            X = (x * W + sin(u * 0.45 + a) * 56 + W) % W,
+            Y = 855 - ((y * 900 + u * (17 + z * 35)) % 950);
+          if (X > W * 0.26 && X < W * 0.74 && Y > 260 && Y < 640) continue;
+          g.save();
+          g.translate(X, Y);
+          g.rotate(0.14 * sin(u + a));
+          g.scale(0.24 + z * 0.8, 0.24 + z * 0.8);
+          const c = variant % 2 ? "#f28345" : "#ed4862";
+          glow(0, 0, 62 + k * 15, "#ff90344f");
+          poly(c, -14, -19, 14, -19, 10, 13, -10, 13);
+          glow(0, 6, 18, "#fff7a4ed");
+          rect(-8, 12, 16, 3, gold);
+          g.restore();
+        }
+      }
+
       function xmas(u, k, sub) {
         const x = ((u * 0.057 + 0.26) % 1) * (W + 680) - 360;
         g.save();
@@ -2141,7 +2194,7 @@ THE SOFTWARE.
       function midnight(u, k, sub, soft) {
         g.save();
         g.translate(W / 2, 422);
-        const radius = Math.min(307, W * 0.37) + k * 7;
+        const radius = Math.min(267, W * 0.32);
         for (let j = 0; j < 3; j++) {
           g.strokeStyle = ["#ffd78766", "#ffe6a433", "#ffe6a460"][j];
           g.lineWidth = j === 0 ? 2 : 1;
@@ -2279,11 +2332,38 @@ THE SOFTWARE.
           g.setTransform(1, 0, 0, 1, 0, 0);
           g.drawImage(sky, 0, 0);
           g.scale(h / H, h / H);
-          g.save();
-          if (!soft) festival(g, W, H, time + wind * 0.002, energy, impact, bass, xmasMode, name);
-          g.restore();
-          if (xmasMode) xmas(time, energy, soft ? 0 : bass);
-          else midnight(time, energy, soft ? 0 : impact, soft);
+
+          const variant =
+            [
+              "helix",
+              "slipstream",
+              "shatter",
+              "corona",
+              "canyon",
+              "loom",
+              "prism",
+              "eclipse",
+              "flight",
+              "sleeve",
+              "orbit",
+              "poster",
+              "fold",
+              "echo",
+              "parallax",
+              "supernova",
+            ].indexOf(name) + 1;
+          const pulse = soft ? 0 : Math.min(1, energy + impact * 0.5);
+          if (xmasMode) {
+            express(time, pulse, 0);
+            evergreen(W * 0.115, 882, Math.min(557, W * 0.39), time, pulse);
+            evergreen(W * 0.924, 902, Math.min(390, W * 0.29), time, pulse);
+            if (variant % 4 === 1 || variant % 4 === 3) lanterns(time, pulse, variant);
+            xmas(time, energy, soft ? 0 : bass);
+          } else {
+            midnight(time, energy, soft ? 0 : impact, soft);
+            harbour(time, pulse, variant, soft);
+            if (variant % 3 === 1) lanterns(time, pulse, variant);
+          }
           for (let i = 0; i < 45; i++) {
             const [x, y, z, a] = stars[i];
             twinkle(
@@ -2412,6 +2492,10 @@ THE SOFTWARE.
     layout();
     function cutTo(name, impact, hit, t) {
       const next = view === "Auto" ? name : view === "Waves" ? "flight" : view.toLowerCase();
+      if (theme !== "prism") {
+        sceneName = next;
+        return;
+      }
       if (sceneName !== next) {
         sceneName = next;
         el.dataset.edit = next;
@@ -2889,7 +2973,7 @@ THE SOFTWARE.
         badgeRows === lyrics ? badge.dataset.type === "words" : lyrics.some((r) => r.slots?.length);
       displayTime = wordPaintTime(displayTime, performance.now(), dt, playing && forWords);
       showWords(displayTime, fx.punch, fx.impact, w, h);
-      if (playing) wordWake(now, fx.impact, fx.punch);
+      if (playing && theme === "prism") wordWake(now, fx.impact, fx.punch);
       active = playing;
     }
     const icons = {
@@ -3091,6 +3175,16 @@ THE SOFTWARE.
       true,
     );
     // Local library. No music requests, uploads or playback commands.
+    const warning = document.createElement("div");
+    warning.setAttribute("role", "status");
+    warning.className = "prism-offline";
+    warning.hidden = true;
+    warning.textContent =
+      "Word timing offline · For word-by-word lyrics, open Spotify + Prism on your desktop.";
+    el.append(warning);
+    css.textContent +=
+      "#prism .prism-offline:not([hidden]){position:absolute;z-index:10;top:1%;left:50%;transform:translateX(-50%);max-width:94%;width:max-content;text-align:center;background:#261c15f7;border:1px solid #ffbd6366;border-radius:16px;padding:4px 12px;font:600 clamp(10px,1vw,14px) system-ui;color:#ffdda5}";
+    let disconnectedAt = Date.now();
     const library10 = (() => {
       const ids = /^spotify:track:([A-Za-z0-9]{22})$/,
         status = new Map(),
@@ -3222,11 +3316,26 @@ THE SOFTWARE.
           red: localStorage.getItem("lyrics-plus:provider:lrcred:on") !== "false",
         });
       }
+      setInterval(() => {
+        if (ws?.readyState === 1) {
+          warning.hidden = true;
+          disconnectedAt = 0;
+        } else {
+          if (!disconnectedAt) disconnectedAt = Date.now();
+          warning.hidden = Date.now() - disconnectedAt < 5500;
+        }
+      }, 500);
       function connect() {
         if ((ws && ws.readyState < 2) || Date.now() < reconnect) return;
         reconnect = Date.now() + 3500;
         const sock = (ws = new WebSocket("ws://127.0.0.1:17864/library"));
+        sock.onclose = () => {
+          if (ws === sock && !disconnectedAt) disconnectedAt = Date.now();
+        };
         sock.onopen = () => {
+          if (ws !== sock) return;
+          disconnectedAt = 0;
+          warning.hidden = true;
           lastNext = lastCurrent = "";
           prepared.clear();
           send({ op: "list" });

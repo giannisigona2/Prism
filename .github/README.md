@@ -12,11 +12,11 @@
 ## Get started
 
 1. Install [Spotify for Windows](https://www.spotify.com/download/windows/) directly from Spotify. Sign in and quit Spotify and any older Prism helper.
-2. Download **Prism-15.1.zip** from **Releases** and extract the entire archive.
+2. Download **Prism-15.2.zip** from **Releases** and extract the entire archive.
 3. Double-click **Setup.bat** as your regular Windows user. Choose an empty destination and click **Install Prism**. Keep the console open while setup downloads the runtime, builds the launcher and applies the extension.
-4. Open **Spotify + Prism** on the desktop. Start a track and click **Prism** in the playback bar.
+4. Launch Spotify normally. Click **Prism** in the playback bar.
 
-Use **Spotify + Prism** each time Spotify starts, including after a reboot. If Spotify starts automatically, open the shortcut once to enable the helpers. Regular Spotify alone loads the extension without the local word timing server or live audio meter.
+Setup adds **Prism Watcher** to your Windows Startup folder. It checks for Spotify every 1.5 seconds and starts the helpers only while Spotify runs. If the timing service stays offline, fullscreen suggests opening the **Spotify + Prism** desktop shortcut. To disable automatic launch, remove **Prism Watcher.lnk** from **shell:startup** and sign out and back in.
 
 After successful installation, setup removes its own unchanged extracted release folder. It preserves the ZIP, modified folders and source checkouts. Choose a destination outside the extracted folder.
 
@@ -43,7 +43,7 @@ $env:SPICETIFY_STATE = "$PWD\state"
 .\spicetify\spicetify.exe backup apply
 ```
 
-Use the environment variables only if the private `config` folder exists. With an existing CLI, use `spicetify` instead. To remove the extension, run `spicetify config extensions Prism.js-` and `spicetify apply` with the same CLI. If Prism was your only mod and you want stock Spotify, use `spicetify restore` before removing the private CLI. Close Spotify, remove the shortcut and delete only your installed Prism folder. Keep any data you want first.
+Use the environment variables only if the private `config` folder exists. With an existing CLI, use `spicetify` instead. To remove the extension, run `spicetify config extensions Prism.js-` and `spicetify apply` with the same CLI. If Prism was your only mod and you want stock Spotify, use `spicetify restore` before removing the private CLI. Disable automatic launch as described above. Close Spotify, remove the desktop shortcut and delete only your installed Prism folder. Keep any data you want first.
 
 For upgrades from an older Prism, setup saves the previous extension and shortcut when present as `previous.js` and `previous.lnk`. Restore the former to the profile’s `Extensions/Prism.js` and reapply, then restore the shortcut under its original name. The original profile settings are saved in `original.ini`.
 

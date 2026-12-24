@@ -17,7 +17,7 @@ function Choose-Folder {
     $form.ClientSize = New-Object Drawing.Size(550,205)
     $label = New-Object Windows.Forms.Label
     $label.SetBounds(20,18,510,56)
-    $label.Text = "Choose a folder for Prism and its runtime.`r`nSetup will reuse or download Spicetify, apply Prism to Spotify and create a desktop shortcut. Spotify may restart."
+    $label.Text = "Setup applies Prism with Spicetify and adds a desktop shortcut. A watcher starts at Windows sign-in to enable live effects and word timing when Spotify runs. Spotify may restart."
     $box = New-Object Windows.Forms.TextBox
     $box.SetBounds(20,80,407,26)
     $box.Text = Join-Path $env:LOCALAPPDATA 'Programs\Prism'
@@ -155,7 +155,14 @@ try {
     $shortcut.WorkingDirectory = $target
     $shortcut.IconLocation = "$target\assets\prism.ico,0"
     $shortcut.Save()
-    [Windows.Forms.MessageBox]::Show('Use Spotify + Prism on your desktop each time you start Spotify for live effects and word timing. Click Prism in the playback bar for fullscreen.','Prism installed') | Out-Null
+    $startup = [Environment]::GetFolderPath('Startup')
+    $watch = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $startup 'Prism Watcher.lnk'))
+    $watch.TargetPath = "$target\Prism.exe"
+    $watch.Arguments = '--watch'
+    $watch.WorkingDirectory = $target
+    $watch.Save()
+    Start-Process -FilePath "$target\Prism.exe" -ArgumentList '--watch' -WorkingDirectory $target -WindowStyle Hidden
+    [Windows.Forms.MessageBox]::Show('Open Spotify normally. Click Prism in the playback bar for fullscreen. The Spotify + Prism desktop shortcut is a backup.','Prism installed') | Out-Null
 } finally { Pop-Location }
 if (!$StageOnly) {
     try { Remove-PrismExtraction }
