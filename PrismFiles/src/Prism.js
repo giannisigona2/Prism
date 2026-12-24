@@ -3463,12 +3463,9 @@ THE SOFTWARE.
         const item = nowItem(),
           id = idOf(item?.uri);
         const host =
-          document.querySelector(
-            '[data-testid="now-playing-widget"],.main-nowPlayingWidget-nowPlaying',
-          ) ||
-          document.querySelector(".main-nowPlayingBar-left") ||
-          document.querySelector('.Root__now-playing-bar [data-testid="context-item-info"]')
-            ?.parentElement;
+          document.querySelector('.main-nowPlayingBar-left [data-testid="now-playing-widget-v2"]') ||
+          document.querySelector('[data-testid="now-playing-widget-v2"],[data-testid="now-playing-widget"],.main-nowPlayingWidget-nowPlaying') ||
+          document.querySelector(".main-nowPlayingBar-left .main-nowPlayingWidget-trackInfo")?.parentElement;
         if (!host || !id) {
           currentButton.remove();
           return;
@@ -3525,6 +3522,18 @@ THE SOFTWARE.
         ".prism-analyse{display:inline-flex;align-items:center;flex:none;align-self:center;white-space:nowrap;cursor:pointer;color:#a9ceff;background:#182532;border:1px solid #a9ceff40;border-radius:16px;font:600 11px/1.4 system-ui;padding:3px 9px;margin-inline:7px;z-index:2}.prism-analyse:hover{color:white;background:#34547d}.prism-analyse[data-ready=true]{background:#15372b;color:#85f1bd}";
       style.textContent +=
         ".prism-analyse[data-unavailable=true]{color:#ffb5bc!important;background:#551722!important;border-color:#ff536a!important}";
+      style.textContent += `
+        .main-nowPlayingBar-left :has(> .prism-current) {
+          display:flex!important;flex-flow:row nowrap!important;align-items:center;min-width:0
+        }
+        .main-nowPlayingBar-left .prism-current {margin:0 2px 0 4px;line-height:16px}
+        @container now-playing-bar-left-container (max-width: 330px) {
+          .main-nowPlayingBar-left .prism-current {font-size:0;width:23px;height:23px;justify-content:center;padding:0}
+          .prism-current::before {content:"♪";font:700 13px system-ui}
+          .prism-current[data-ready=true]::before {content:"✓"}
+          .prism-current[data-unavailable=true]::before {content:"!"}
+        }
+      `;
       document.head.append(style);
       try {
         new S.ContextMenu.Item(

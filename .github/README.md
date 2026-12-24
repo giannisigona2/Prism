@@ -12,7 +12,7 @@
 ## Get started
 
 1. Install [Spotify for Windows](https://www.spotify.com/download/windows/) directly from Spotify. Sign in and quit Spotify and any older Prism helper.
-2. Download **Prism-15.3.zip** from **Releases** and extract the entire archive.
+2. Download **Prism-15.3.1.zip** from **Releases** and extract the entire archive.
 3. Double-click **Setup.bat** as your regular Windows user. If setup finds an existing installation, click **Update Prism** to reuse its folder, settings and cached lyrics. For a new installation choose an empty destination and click **Install Prism**. Keep the console open while setup downloads the runtime, builds the launcher and applies the extension.
 4. Launch Spotify normally. Click **Prism** in the playback bar.
 
