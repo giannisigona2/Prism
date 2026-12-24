@@ -2,6 +2,8 @@
 <h1 align="center">Prism</h1>
 <p align="center"><strong>Turn the Spotify playback bar into a fullscreen light show.</strong><br>Windows x64 · Spicetify · LGPL 2.1</p>
 
+<p align="center"><a href="https://github.com/giannisigona2/Prism/releases/download/v15.3.1/Prism-15.3.1.zip"><strong>Download Prism 15.3.1 for Windows</strong></a> &nbsp; · &nbsp; <a href="#get-started">Installation</a> &nbsp; · &nbsp; <a href="#word-timing">Word timing</a></p>
+
 | Prism | Christmas | New Year’s Eve |
 | :---: | :---: | :---: |
 | ![Turquoise and violet helix](docs/prism.webp) | ![Snow, sleigh and illuminated village](docs/christmas.webp) | ![Fireworks and clock](docs/newyear.webp) |
@@ -12,7 +14,7 @@
 ## Get started
 
 1. Install [Spotify for Windows](https://www.spotify.com/download/windows/) directly from Spotify. Sign in and quit Spotify and any older Prism helper.
-2. Download **Prism-15.3.1.zip** from **Releases** and extract the entire archive.
+2. Download [Prism-15.3.1.zip](https://github.com/giannisigona2/Prism/releases/download/v15.3.1/Prism-15.3.1.zip) and extract the entire archive.
 3. Double-click **Setup.bat** as your regular Windows user. If setup finds an existing installation, click **Update Prism** to reuse its folder, settings and cached lyrics. For a new installation choose an empty destination and click **Install Prism**. Keep the console open while setup downloads the runtime, builds the launcher and applies the extension.
 4. Launch Spotify normally. Click **Prism** in the playback bar.
 
