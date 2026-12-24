@@ -3,6 +3,9 @@ name: Check Prism
 on: [push, pull_request]
 permissions:
   contents: read
+defaults:
+  run:
+    working-directory: PrismFiles
 jobs:
   windows:
     runs-on: windows-latest

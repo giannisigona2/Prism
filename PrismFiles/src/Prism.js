@@ -267,6 +267,7 @@
       echoes.forEach((x) => x.remove());
       echoes = [];
       transportClock = {};
+      lastSample = null;
       sceneName = "";
       sizeKey = "";
       oldRow = oldWord = null;
@@ -2500,7 +2501,20 @@ THE SOFTWARE.
         },
         true,
       );
+    const badge = document.createElement("span");
+    badge.className = "cue-status";
+    badge.setAttribute("role", "status");
+    q("header strong").parentElement.after(badge);
+    css.textContent +=
+      "#prism .cue-status{flex:none;font:700 11px/1.2 system-ui;letter-spacing:.04em;color:#d8deeb;background:#0a0d1fc9;border:1px solid #ffffff35;border-radius:20px;padding:6px 10px;white-space:nowrap}#prism .cue-status[data-type=words]{color:#91ffda;border-color:#54ebbd66}#prism .cue-status[data-type=lines]{color:#ffda98;border-color:#ffcf8066}";
+    let badgeRows;
     function showWords(time, hit, drop, w, h) {
+      if (badgeRows !== lyrics) {
+        badgeRows = lyrics;
+        const type = lyrics.some((r) => r.slots?.length) ? "words" : lyrics.length ? "lines" : "none";
+        badge.dataset.type = type;
+        badge.textContent = { words: "Word sync", lines: "Line sync", none: "No lyrics" }[type];
+      }
       const row = at(lyrics, time);
       const label = source
         ? (row?.slots ? "Word sync" : "Line sync") + " · " + source
@@ -2627,6 +2641,20 @@ THE SOFTWARE.
     // Do not alter authored word times or move the line boundary.
     // Re-anchor on the player's transport state, including buffering and seeks.
     let transportClock = {};
+    let lastSample = null;
+    // Predict only to the next paint. Repeated player samples may be stale for a few frames.
+    function wordPaintTime(raw, now, frameSeconds, running) {
+      if (!running || !Number.isFinite(raw)) {
+        lastSample = null;
+        return raw;
+      }
+      if (!lastSample || lastSample.uri !== uri || lastSample.raw !== raw) {
+        lastSample = { uri, raw, now };
+      }
+      const age = Math.min(48, Math.max(0, now - lastSample.now));
+      const lead = Math.min(12, Math.max(0, frameSeconds * 500));
+      return raw + (age + lead) / 1000;
+    }
     function position(now, playing) {
       let state, raw;
       try {
@@ -2857,6 +2885,9 @@ THE SOFTWARE.
             displayTime = fresh;
         } catch {}
       }
+      const forWords =
+        badgeRows === lyrics ? badge.dataset.type === "words" : lyrics.some((r) => r.slots?.length);
+      displayTime = wordPaintTime(displayTime, performance.now(), dt, playing && forWords);
       showWords(displayTime, fx.punch, fx.impact, w, h);
       if (playing) wordWake(now, fx.impact, fx.punch);
       active = playing;
@@ -2912,11 +2943,10 @@ THE SOFTWARE.
     function refreshDev() {
       el.classList.toggle("developer", dev.checked);
     }
-    dev.checked = localStorage.getItem("prism-dev") === "yes";
+    dev.checked = false;
     refreshDev();
     dev.onchange = () => {
       refreshDev();
-      localStorage.setItem("prism-dev", dev.checked ? "yes" : "no");
     };
     function fmt(ms) {
       let s = Math.max(0, Math.floor(ms / 1000) || 0);

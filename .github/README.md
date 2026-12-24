@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/prism.svg" width="100" alt="Prism icon"></p>
+<p align="center"><img src="../PrismFiles/assets/prism.svg" width="100" alt="Prism icon"></p>
 <h1 align="center">Prism</h1>
 <p align="center"><strong>Turn the Spotify playback bar into a fullscreen light show.</strong><br>Windows x64 · Spicetify · LGPL 2.1</p>
 
@@ -12,11 +12,15 @@
 ## Get started
 
 1. Install [Spotify for Windows](https://www.spotify.com/download/windows/) directly from Spotify. Sign in and quit Spotify and any older Prism helper.
-2. Choose **Code → Download ZIP** on GitHub and extract the entire archive.
-3. Double-click **Setup.cmd** as your regular Windows user. Choose an empty destination and click **Install Prism**. Keep the console open while setup downloads the runtime, builds the launcher and applies the extension.
+2. Download **Prism-15.1.zip** from **Releases** and extract the entire archive.
+3. Double-click **Setup.bat** as your regular Windows user. Choose an empty destination and click **Install Prism**. Keep the console open while setup downloads the runtime, builds the launcher and applies the extension.
 4. Open **Spotify + Prism** on the desktop. Start a track and click **Prism** in the playback bar.
 
-The checkbox beside Prism controls the Spotify desktop styling. Fullscreen works with either setting. Use **Look** to step through scenes, right-click to go back, or leave it on **Auto** for beat-driven changes. Hover over volume to use the wheel. The settings button reveals developer controls. The seasonal clock uses Windows local time.
+Use **Spotify + Prism** each time Spotify starts, including after a reboot. If Spotify starts automatically, open the shortcut once to enable the helpers. Regular Spotify alone loads the extension without the local word timing server or live audio meter.
+
+After successful installation, setup removes its own unchanged extracted release folder. It preserves the ZIP, modified folders and source checkouts. Choose a destination outside the extracted folder.
+
+The checkbox beside Prism controls the Spotify desktop styling. Fullscreen works with either setting. Use **Look** to step through scenes, right-click to go back, or leave it on **Auto** for beat-driven changes. Hover over volume to use the wheel. The track header shows **Word sync**, **Line sync** or **No lyrics**. Developer controls start off each session and can be enabled in settings. The seasonal clock uses Windows local time.
 
 ## Word timing
 
@@ -45,6 +49,6 @@ For upgrades from an older Prism, setup saves the previous extension and shortcu
 
 ## Development
 
-Use Node 24. Run `npm ci --ignore-scripts` and `npm test`. The extension is `src/Prism.js`, the Windows audio meter and launcher are in `src/Pulse.cs`, and the timing service starts at `src/server.cjs`. Tests use synthetic timing fixtures. Please leave recordings, personal caches and credentials out of pull requests.
+Work in the PrismFiles directory with Node 24. Run `npm ci --ignore-scripts` and `npm test`. The extension is `src/Prism.js`, the Windows audio meter and launcher are in `src/Pulse.cs`, and the timing service starts at `src/server.cjs`. Tests use synthetic timing fixtures. Please leave recordings, personal caches and credentials out of pull requests.
 
-Prism is independent of Spotify. See [LICENSE](LICENSE) and [NOTICE](NOTICE) for attribution and terms.
+Prism is independent of Spotify. See [LICENSE](../PrismFiles/LICENSE) and [NOTICE](../PrismFiles/NOTICE) for attribution and terms.

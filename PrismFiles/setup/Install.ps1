@@ -3,6 +3,8 @@ param([string]$Destination,[switch]$StageOnly)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $source = Split-Path -Parent $PSScriptRoot
+$packageRoot = Split-Path -Parent $source
+$manifest = Join-Path $source 'release.json'
 Add-Type -AssemblyName System.Windows.Forms
 [Windows.Forms.Application]::EnableVisualStyles()
 function Choose-Folder {
@@ -48,12 +50,49 @@ function Run-Checked($program,[string[]]$arguments) {
     & $program @arguments
     if ($LASTEXITCODE -ne 0) { throw "$program failed ($LASTEXITCODE)." }
 }
+# Only the packaged release has an inventory. Never clean a checkout.
+function Remove-PrismExtraction {
+    if (!(Test-Path -LiteralPath $manifest -PathType Leaf)) { return }
+    $inventory = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
+    if ($inventory.format -ne 'prism-release-1') { return }
+    $base = [IO.Path]::GetFullPath($packageRoot).TrimEnd('\') + '\'
+    if ($base -eq [IO.Path]::GetPathRoot($base) -or $target.StartsWith($base,[StringComparison]::OrdinalIgnoreCase)) { return }
+    $expected = @{}
+    foreach ($entry in $inventory.files) { $expected[$entry.name] = $entry.sha256 }
+    if (!$expected['Setup.bat'] -or !$expected['PrismFiles\setup\Install.ps1']) { return }
+    $expected['PrismFiles\release.json'] = (Get-FileHash -LiteralPath $manifest).Hash
+    $dirs = @($packageRoot, $source, (Join-Path $source 'setup'), (Join-Path $source 'assets'), (Join-Path $source 'src'))
+    $verified = @()
+    foreach ($dir in $dirs) {
+        if ((Get-Item -Force -LiteralPath $dir).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Linked directory' }
+        foreach ($item in Get-ChildItem -LiteralPath $dir -Force) {
+            if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Linked item' }
+            if ($item.PSIsContainer) {
+                if ($dirs -notcontains $item.FullName) { throw 'Extra directory' }
+                continue
+            }
+            $key = $item.FullName.Substring($base.Length)
+            if (!$expected[$key] -or $item.Extension -eq '.zip' -or (Get-FileHash -LiteralPath $item.FullName).Hash -ne $expected[$key]) { throw 'Extra or changed file' }
+            $verified += $item.FullName
+        }
+    }
+    if ($verified.Count -ne $expected.Count) { throw 'Incomplete extraction' }
+    foreach ($file in $verified) {
+        if ((Get-FileHash -LiteralPath $file).Hash -ne $expected[$file.Substring($base.Length)]) { throw 'Changed file' }
+        Remove-Item -LiteralPath $file -ErrorAction Stop
+    }
+    [array]::Reverse($dirs)
+    foreach ($dir in $dirs) { [IO.Directory]::Delete($dir,$false) }
+}
 if (!$Destination -and !$StageOnly) { $Destination = Choose-Folder }
 if (!$Destination) { exit 0 }
 if (![Environment]::Is64BitOperatingSystem) { throw 'Requires 64-bit Windows.' }
 $spotify = Join-Path $env:APPDATA 'Spotify\Spotify.exe'
 if (!$StageOnly -and !(Test-Path -LiteralPath $spotify)) { throw 'Install the desktop version from spotify.com, sign in, then run setup again.' }
 $target = [IO.Path]::GetFullPath($Destination)
+if (($target.TrimEnd('\') + '\').StartsWith(($packageRoot.TrimEnd('\') + '\'),[StringComparison]::OrdinalIgnoreCase)) {
+    throw 'Choose an installation folder outside the extracted setup folder.'
+}
 if (Test-Path -LiteralPath $target) {
     if (Get-ChildItem -Force -LiteralPath $target) { throw 'Choose an empty folder for this build. Existing files have been left alone.' }
 }
@@ -116,6 +155,10 @@ try {
     $shortcut.WorkingDirectory = $target
     $shortcut.IconLocation = "$target\assets\prism.ico,0"
     $shortcut.Save()
-    [Windows.Forms.MessageBox]::Show('Open Spotify + Prism on your desktop. Click Prism in the playback bar for fullscreen.','Prism installed') | Out-Null
+    [Windows.Forms.MessageBox]::Show('Use Spotify + Prism on your desktop each time you start Spotify for live effects and word timing. Click Prism in the playback bar for fullscreen.','Prism installed') | Out-Null
 } finally { Pop-Location }
+if (!$StageOnly) {
+    try { Remove-PrismExtraction }
+    catch { [Windows.Forms.MessageBox]::Show('Prism is installed. Setup could not safely finish removing the extracted files. Your ZIP is unchanged.','Prism') | Out-Null }
+}
 # created by prism.macroworks.co.uk
