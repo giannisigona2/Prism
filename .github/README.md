@@ -12,8 +12,8 @@
 ## Get started
 
 1. Install [Spotify for Windows](https://www.spotify.com/download/windows/) directly from Spotify. Sign in and quit Spotify and any older Prism helper.
-2. Download **Prism-15.2.zip** from **Releases** and extract the entire archive.
-3. Double-click **Setup.bat** as your regular Windows user. Choose an empty destination and click **Install Prism**. Keep the console open while setup downloads the runtime, builds the launcher and applies the extension.
+2. Download **Prism-15.3.zip** from **Releases** and extract the entire archive.
+3. Double-click **Setup.bat** as your regular Windows user. If setup finds an existing installation, click **Update Prism** to reuse its folder, settings and cached lyrics. For a new installation choose an empty destination and click **Install Prism**. Keep the console open while setup downloads the runtime, builds the launcher and applies the extension.
 4. Launch Spotify normally. Click **Prism** in the playback bar.
 
 Setup adds **Prism Watcher** to your Windows Startup folder. It checks for Spotify every 1.5 seconds and starts the helpers only while Spotify runs. If the timing service stays offline, fullscreen suggests opening the **Spotify + Prism** desktop shortcut. To disable automatic launch, remove **Prism Watcher.lnk** from **shell:startup** and sign out and back in.
@@ -24,7 +24,7 @@ The checkbox beside Prism controls the Spotify desktop styling. Fullscreen works
 
 ## Word timing
 
-Prism looks up the playing track and the next queued track. **Find timing** checks a playlist or search result. **✓ Word sync** means all vocal lines have word cues. **Prism unavailable** means no complete usable set was found or a provider failed. Click to retry. Native Spotify line lyrics may still appear. A complete set can still be inaccurate if the publisher used a different edit.
+Prism looks up the playing track and the next queued track. **Find timing** checks the current song in the bottom playback bar, a playlist entry or a search result. **✓ Word sync** means all vocal lines have word cues. **Prism unavailable** means no complete usable set was found or a provider failed. Click to retry. Native Spotify line lyrics may still appear. A complete set can still be inaccurate if the publisher used a different edit.
 
 ## What runs on your PC
 
@@ -45,7 +45,7 @@ $env:SPICETIFY_STATE = "$PWD\state"
 
 Use the environment variables only if the private `config` folder exists. With an existing CLI, use `spicetify` instead. To remove the extension, run `spicetify config extensions Prism.js-` and `spicetify apply` with the same CLI. If Prism was your only mod and you want stock Spotify, use `spicetify restore` before removing the private CLI. Disable automatic launch as described above. Close Spotify, remove the desktop shortcut and delete only your installed Prism folder. Keep any data you want first.
 
-For upgrades from an older Prism, setup saves the previous extension and shortcut when present as `previous.js` and `previous.lnk`. Restore the former to the profile’s `Extensions/Prism.js` and reapply, then restore the shortcut under its original name. The original profile settings are saved in `original.ini`.
+On first install, setup saves the previous extension and shortcut when present as `previous.js` and `previous.lnk`. Restore the former to the profile’s `Extensions/Prism.js` and reapply, then restore the shortcut under its original name. The original profile settings are saved in `original.ini`.
 
 ## Development
 

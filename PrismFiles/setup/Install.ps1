@@ -7,6 +7,65 @@ $packageRoot = Split-Path -Parent $source
 $manifest = Join-Path $source 'release.json'
 Add-Type -AssemblyName System.Windows.Forms
 [Windows.Forms.Application]::EnableVisualStyles()
+# created by prism.macroworks.co.uk
+function Test-PrismInstall([string]$folder) {
+    if (!$folder) { return $false }
+    try {
+        foreach ($file in 'Prism.exe','src\Prism.js','src\Pulse.cs','package.json','runtime\node.exe','package-lock.json') {
+            if (!(Test-Path -LiteralPath (Join-Path $folder $file) -PathType Leaf)) { return $false }
+        }
+        return (Get-Content -LiteralPath (Join-Path $folder 'package.json') -Raw | ConvertFrom-Json).name -eq 'prism-desktop'
+    } catch { return $false }
+}
+function Find-PrismInstall {
+    $shell = New-Object -ComObject WScript.Shell
+    foreach ($link in @((Join-Path ([Environment]::GetFolderPath('Startup')) 'Prism Watcher.lnk'),(Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'Spotify + Prism.lnk'))) {
+        if (Test-Path -LiteralPath $link) {
+            $exe = $shell.CreateShortcut($link).TargetPath
+            if ($exe -and [IO.Path]::GetFileName($exe) -eq 'Prism.exe') {
+                $folder = Split-Path -Parent $exe
+                if (Test-PrismInstall $folder) { return $folder }
+            }
+        }
+    }
+    $default = Join-Path $env:LOCALAPPDATA 'Programs\Prism'
+    if (Test-PrismInstall $default) { return $default }
+}
+function Stop-PrismHelpers {
+    foreach ($exe in @("$target\Prism.exe","$target\runtime\node.exe")) {
+        $name = [IO.Path]::GetFileNameWithoutExtension($exe)
+        $owned = @(Get-Process -Name $name -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe })
+        foreach ($proc in $owned) {
+            if (!$proc.HasExited) { $proc.Kill(); [void]$proc.WaitForExit(5000) }
+        }
+    }
+}
+function Install-PrismUpdate {
+    if ((Get-FileHash -LiteralPath "$source\package-lock.json").Hash -ne (Get-FileHash -LiteralPath "$target\package-lock.json").Hash) {
+        throw 'This build requires a different dependency set. No files have been changed.'
+    }
+    $files = 'src\Pulse.cs','src\Prism.js','src\formats.cjs','src\lookup.cjs','src\server.cjs','assets\prism.ico','assets\prism.svg','package.json','package-lock.json','NOTICE','LICENSE','Prism.exe'
+    foreach ($part in @($target,"$target\src","$target\assets","$target\runtime") + @($files | ForEach-Object {Join-Path $target $_})) {
+        if ((Get-Item -LiteralPath $part -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Linked install component skipped for safety: $part" }
+    }
+    foreach ($dir in 'src','assets') { [void][IO.Directory]::CreateDirectory("$rollback\$dir") }
+    foreach ($file in $files) { Copy-Item -LiteralPath "$target\$file" -Destination "$rollback\$file" }
+    $compiler = Join-Path $env:windir 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+    Run-Checked $compiler @('/nologo','/target:winexe','/optimize+',"/win32icon:$source\assets\prism.ico","/out:$rollback\new.exe","$source\src\Pulse.cs")
+    foreach ($file in 'Prism.js','lookup.cjs','server.cjs','formats.cjs') { Run-Checked "$target\runtime\node.exe" @('--check',"$source\src\$file") }
+    Stop-PrismHelpers
+    foreach ($file in $files) {
+        $from = if ($file -eq 'Prism.exe') { "$rollback\new.exe" } else { "$source\$file" }
+        $changed.Add($file)
+        Copy-Item -LiteralPath $from -Destination "$target\$file" -Force
+    }
+    Run-Checked "$target\runtime\node.exe" @('-e',"require('./src/lookup.cjs');require('ws')")
+}
+function Restore-PrismUpdate {
+    foreach ($file in $changed) { Copy-Item -LiteralPath "$rollback\$file" -Destination "$target\$file" -Force }
+}
+
+
 function Choose-Folder {
     $form = New-Object Windows.Forms.Form
     $form.Text = 'Spotify + Prism'
@@ -34,6 +93,12 @@ function Choose-Folder {
     $go.SetBounds(402,145,127,37)
     $go.Text = 'Install Prism'
     $go.DialogResult = 'OK'
+    if ($detected) {
+        $box.Text = $detected
+        $go.Text = 'Update Prism'
+        $label.Text = 'Update Prism here and keep settings and cached lyrics. Setup restarts Prism helpers, enables the sign-in watcher and may restart Spotify.'
+    }
+    $box.Add_TextChanged({ if (Test-PrismInstall $box.Text) { $go.Text = 'Update Prism' } else { $go.Text = 'Install Prism' } })
     $form.AcceptButton = $go
     $form.Controls.AddRange(@($label,$box,$browse,$go))
     if ($form.ShowDialog() -eq 'OK') { return $box.Text.Trim() }
@@ -84,7 +149,7 @@ function Remove-PrismExtraction {
     [array]::Reverse($dirs)
     foreach ($dir in $dirs) { [IO.Directory]::Delete($dir,$false) }
 }
-if (!$Destination -and !$StageOnly) { $Destination = Choose-Folder }
+if (!$Destination -and !$StageOnly) { $detected = Find-PrismInstall; $Destination = Choose-Folder }
 if (!$Destination) { exit 0 }
 if (![Environment]::Is64BitOperatingSystem) { throw 'Requires 64-bit Windows.' }
 $spotify = Join-Path $env:APPDATA 'Spotify\Spotify.exe'
@@ -93,16 +158,26 @@ $target = [IO.Path]::GetFullPath($Destination)
 if (($target.TrimEnd('\') + '\').StartsWith(($packageRoot.TrimEnd('\') + '\'),[StringComparison]::OrdinalIgnoreCase)) {
     throw 'Choose an installation folder outside the extracted setup folder.'
 }
-if (Test-Path -LiteralPath $target) {
+$updating = !$StageOnly -and (Test-PrismInstall $target)
+$changed = New-Object 'System.Collections.Generic.List[string]'
+if ($updating) {
+    $target = $target.TrimEnd('\')
+    $rollback = Join-Path $target ('.update-' + [guid]::NewGuid().ToString('N'))
+    Write-Host "Updating Prism in $target"
+}
+if (!$updating -and (Test-Path -LiteralPath $target)) {
     if (Get-ChildItem -Force -LiteralPath $target) { throw 'Choose an empty folder for this build. Existing files have been left alone.' }
 }
 [IO.Directory]::CreateDirectory($target) | Out-Null
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+if (!$updating) {
 foreach ($item in 'src','assets','package.json','package-lock.json','LICENSE','NOTICE') {
     Copy-Item -LiteralPath (Join-Path $source $item) -Destination $target -Recurse
 }
+}
 Push-Location -LiteralPath $target
 try {
+    if ($updating) { Install-PrismUpdate } else {
     $version = 'node-v24.24.0-win-x64'
     Fetch-Zip "https://nodejs.org/dist/v24.24.0/$version.zip" '97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc' $target
     Rename-Item -LiteralPath (Join-Path $target $version) -NewName runtime
@@ -112,8 +187,16 @@ try {
     Run-Checked $node @('-e',"require('./src/lookup.cjs')")
     $compiler = Join-Path $env:windir 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
     Run-Checked $compiler @('/nologo','/target:winexe','/optimize+','/win32icon:assets\prism.ico','/out:Prism.exe','src\Pulse.cs')
+    }
     $cli = (Get-Command spicetify.exe -ErrorAction SilentlyContinue).Source
     if (!$cli) { $cli = Join-Path $env:LOCALAPPDATA 'spicetify\spicetify.exe' }
+    if ($updating -and (Test-Path -LiteralPath "$target\spicetify\spicetify.exe")) {
+        $cli = "$target\spicetify\spicetify.exe"
+    }
+    if ($updating -and (Test-Path -LiteralPath "$target\config\config-xpui.ini")) {
+        $env:SPICETIFY_CONFIG = "$target\config"
+        $env:SPICETIFY_STATE = "$target\state"
+    }
     if ($StageOnly -or !(Test-Path -LiteralPath $cli)) {
         Fetch-Zip 'https://github.com/spicetify/cli/releases/download/v2.46.7/spicetify-2.46.7-windows-x64.zip' 'c5a723d31eae529ba13f6922a7a027124238c7f3da7edd182a73eab03c447e9e' "$target\spicetify"
         $cli = Join-Path $target 'spicetify\spicetify.exe'
@@ -131,8 +214,9 @@ try {
     $extensions = Join-Path $profileDir 'Extensions'
     [IO.Directory]::CreateDirectory($extensions) | Out-Null
     $extension = Join-Path $extensions 'Prism.js'
-    Copy-Item -LiteralPath $config -Destination "$target\original.ini"
-    if (Test-Path -LiteralPath $extension) { Copy-Item -LiteralPath $extension -Destination "$target\previous.js" }
+    $snapshot = if ($updating) { $rollback } else { $target }
+    Copy-Item -LiteralPath $config -Destination "$snapshot\original.ini"
+    if (Test-Path -LiteralPath $extension) { Copy-Item -LiteralPath $extension -Destination "$snapshot\previous.js" }
     try {
         Copy-Item -LiteralPath "$target\src\Prism.js" -Destination $extension -Force
         if (!(Select-String -LiteralPath $config -Pattern '^\s*extensions\s*=.*\bPrism\.js\b' -Quiet)) {
@@ -141,14 +225,15 @@ try {
         if (!(Select-String -LiteralPath $config -Pattern '^\s*version\s*=\s*\d' -Quiet)) { Run-Checked $cli @('backup') }
         Run-Checked $cli @('apply')
     } catch {
-        Copy-Item -LiteralPath "$target\original.ini" -Destination $config -Force
-        if (Test-Path "$target\previous.js") { Copy-Item -LiteralPath "$target\previous.js" -Destination $extension -Force }
+        Copy-Item -LiteralPath "$snapshot\original.ini" -Destination $config -Force
+        if (Test-Path "$snapshot\previous.js") { Copy-Item -LiteralPath "$snapshot\previous.js" -Destination $extension -Force }
         elseif (Test-Path -LiteralPath $extension) { Remove-Item -LiteralPath $extension }
         throw
     }
+    $applied = $true
     $desktop = [Environment]::GetFolderPath('DesktopDirectory')
     $link = Join-Path $desktop 'Spotify + Prism.lnk'
-    if (Test-Path -LiteralPath $link) { Copy-Item -LiteralPath $link -Destination "$target\previous.lnk" }
+    if (Test-Path -LiteralPath $link) { Copy-Item -LiteralPath $link -Destination "$snapshot\previous.lnk" }
     $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
     $shortcut.TargetPath = "$target\Prism.exe"
     $shortcut.Arguments = ''
@@ -163,7 +248,24 @@ try {
     $watch.Save()
     Start-Process -FilePath "$target\Prism.exe" -ArgumentList '--watch' -WorkingDirectory $target -WindowStyle Hidden
     [Windows.Forms.MessageBox]::Show('Open Spotify normally. Click Prism in the playback bar for fullscreen. The Spotify + Prism desktop shortcut is a backup.','Prism installed') | Out-Null
+} catch {
+    if ($updating -and !$applied -and $changed.Count) {
+        Restore-PrismUpdate
+        if (Test-Path -LiteralPath (Join-Path ([Environment]::GetFolderPath('Startup')) 'Prism Watcher.lnk')) {
+            Start-Process -FilePath "$target\Prism.exe" -ArgumentList '--watch' -WorkingDirectory $target -WindowStyle Hidden
+        }
+    }
+    throw
 } finally { Pop-Location }
+if ($updating -and $applied) {
+    try {
+        foreach ($file in @($changed.ToArray()) + @('new.exe','previous.js','previous.lnk','original.ini')) {
+            $saved = Join-Path $rollback $file
+            if (Test-Path -LiteralPath $saved -PathType Leaf) { Remove-Item -LiteralPath $saved }
+        }
+        foreach ($dir in @("$rollback\src","$rollback\assets",$rollback)) { [IO.Directory]::Delete($dir,$false) }
+    } catch { Write-Warning "Update backup retained in $rollback" }
+}
 if (!$StageOnly) {
     try { Remove-PrismExtraction }
     catch { [Windows.Forms.MessageBox]::Show('Prism is installed. Setup could not safely finish removing the extracted files. Your ZIP is unchanged.','Prism') | Out-Null }

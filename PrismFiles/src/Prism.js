@@ -262,6 +262,7 @@
       if (uri === item.uri) return;
 
       const key = (uri = item.uri);
+      library10.syncCurrent();
       revision++;
       lastBurst = -Infinity;
       echoes.forEach((x) => x.remove());
@@ -3433,6 +3434,52 @@ THE SOFTWARE.
           if (idOf(k)) return k;
         }
       }
+      function paintTiming(b, id, s) {
+        const label = s
+          ? labelFor(s)
+          : Number(localStorage.getItem("prism-missing:" + id)) > Date.now()
+            ? "Prism unavailable"
+            : "Find timing";
+        if (b.textContent !== label) b.textContent = label;
+        b.dataset.unavailable = String(label === "Prism unavailable");
+        b.dataset.ready = String(s?.status === "Word synced");
+        b.title = (s ? summary(s) + " · " : "") + "Check published word timings";
+      }
+      const currentButton = document.createElement("button");
+      currentButton.className = "prism-analyse prism-current";
+      currentButton.type = "button";
+      currentButton.onmousedown = currentButton.ondblclick = (e) => e.stopPropagation();
+      currentButton.onclick = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const item = nowItem();
+        if (!idOf(item?.uri)) return;
+        const info = meta(item);
+        info.duration = durationMs() / 1000 || info.duration;
+        stage(item.uri, info, true);
+        syncCurrent();
+      };
+      function syncCurrent() {
+        const item = nowItem(),
+          id = idOf(item?.uri);
+        const host =
+          document.querySelector(
+            '[data-testid="now-playing-widget"],.main-nowPlayingWidget-nowPlaying',
+          ) ||
+          document.querySelector(".main-nowPlayingBar-left") ||
+          document.querySelector('.Root__now-playing-bar [data-testid="context-item-info"]')
+            ?.parentElement;
+        if (!host || !id) {
+          currentButton.remove();
+          return;
+        }
+        if (currentButton.parentElement !== host) host.append(currentButton);
+        paintTiming(currentButton, id, status.get(id));
+        currentButton.setAttribute(
+          "aria-label",
+          currentButton.textContent + " · " + (item?.metadata?.title || "Current track"),
+        );
+      }
       function scan() {
         for (const [row, b] of buttons) if (!row.isConnected || !b.isConnected) buttons.delete(row);
         for (const row of document.querySelectorAll(
@@ -3470,15 +3517,7 @@ THE SOFTWARE.
             col.append(b);
             buttons.set(row, b);
           }
-          const label = s
-            ? labelFor(s)
-            : Number(localStorage.getItem("prism-missing:" + id)) > Date.now()
-              ? "Prism unavailable"
-              : "Find timing";
-          if (b.textContent !== label) b.textContent = label;
-          b.dataset.unavailable = String(label === "Prism unavailable");
-          b.dataset.ready = String(s?.status === "Word synced");
-          b.title = (s ? summary(s) + " · " : "") + "Check published word timings";
+          paintTiming(b, id, s);
         }
       }
       const style = document.createElement("style");
@@ -3503,13 +3542,14 @@ THE SOFTWARE.
         try {
           connect();
           poll();
+          syncCurrent();
           if (el.hidden) scan();
         } catch {}
       }, 1000);
       try {
         connect();
       } catch {}
-      return { stage };
+      return { stage, syncCurrent };
     })();
     css.textContent = css.textContent.replace(
       /#main\b(?! button\.prism-launch)/g,
