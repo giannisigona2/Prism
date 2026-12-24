@@ -1,0 +1,3414 @@
+// created by prism.macroworks.co.uk
+// Prism • Spicetify extension
+(() => {
+  const ready = setInterval(() => {
+    const S = window.Spicetify;
+    if (!S?.Player?.getProgress || !S.Playbar?.Button || !document.body) return;
+    clearInterval(ready);
+    start(S);
+  }, 400);
+  function start(S) {
+    let P = S.Player;
+    const root = document.documentElement;
+    const css = document.createElement("style");
+    css.textContent = `
+:root{--ice:142,227,255;--ink:162,110,255}
+#main .Root{background:#080914!important}
+#main .Root__top-container{
+ isolation:isolate;background:#090b18!important;
+ --spice-button:rgb(var(--ice));--spice-button-active:rgb(var(--ice));--spice-rgb-button:var(--ice);
+ --spice-text:#fff;--spice-subtext:#d9dce9;--text-subdued:#d9dce9;
+ --prism-edge:inset 0 0 0 1px #ffffff21,inset 0 1px 1px #fff3,inset 1px 0 0 rgba(var(--ice),.1),0 8px 24px #02031226}
+#main .Root__top-container::before,#main .Root__top-container::after{
+ content:"";position:absolute;inset:0;z-index:-1;pointer-events:none}
+#main .Root__top-container::before{
+ background:var(--art,none) center/cover no-repeat;filter:blur(48px) saturate(175%);opacity:.62;clip-path:inset(0)}
+#main .Root__top-container::after{
+ background:radial-gradient(ellipse at 2% 8%,rgba(var(--ice),.52),transparent 51%),
+ radial-gradient(ellipse at 99% 30%,rgba(var(--ink),.55),transparent 52%),
+ radial-gradient(ellipse at 52% 110%,rgba(var(--ice),.39),transparent 48%),
+ linear-gradient(116deg,#0c14364d,#08081880 45%,#1508365c)}
+#main .Root__globalNav,#main .main-globalNav-globalNav{background:transparent!important}
+#main :is(.main-globalNav-navLink,.main-globalNav-searchInputContainer .main-topBar-searchBar){
+ background:#11142666!important;box-shadow:inset 0 0 0 1px #ffffff30,inset 0 1px 1px #ffffff20}
+#main .main-globalNav-searchInputContainer .main-topBar-searchBar:focus{box-shadow:inset 0 0 0 2px rgb(var(--ice))!important}
+#main :is(.Root__nav-bar,.Root__main-view,.Root__right-sidebar,.Root__now-playing-bar){
+ --prism-tint:var(--ice);
+ background:linear-gradient(135deg,#ffffff10,transparent 24%,transparent 75%,#ffffff08),
+ radial-gradient(ellipse at 0 0,rgba(var(--prism-tint),.11),transparent 57%),#080b1b9e!important;
+ border-radius:19px!important;box-shadow:var(--prism-edge)!important;
+ backdrop-filter:blur(24px) saturate(145%)}
+#main .Root__right-sidebar{--prism-tint:var(--ink)}
+#main :is(.Root__nav-bar,.Root__right-sidebar) :is(.encore-base-set,.encore-dark-theme){
+ --background-base:#151520}
+#main :is(.Root__nav-bar,.Root__right-sidebar,.Root__main-view){--background-base:#151520}
+#main :is(.Root__nav-bar,.Root__right-sidebar)>:not([role=separator]),
+#main :is(.main-nowPlayingBar-container,.main-view-container,.main-yourLibraryX-library,.main-yourLibraryX-entryPoints,.main-buddyFeed-container,.main-view-container__scroll-node,.main-home-home,.main-rootlist-rootlist,.main-browse-browse,.main-nowPlayingView-nowPlayingView,.main-view-container__mh-footer-container,.D56jlo4eZiO_uR9CJ0hc,.ZDb8FjylyS1RZnYv3ubr){
+ background-color:transparent!important}
+#main .main-nowPlayingView-section{
+ background:linear-gradient(145deg,#ffffff12,#ffffff06),#07091842!important;
+ border-radius:15px!important;box-shadow:inset 0 0 0 1px #ffffff17}
+#main :is(.main-home-homeHeader,.main-entityHeader-backgroundColor,.main-actionBarBackground-background){opacity:.26!important}
+#main :is(.main-card-card,.main-shelf-card,[data-testid=grid-container] [data-encore-id=card]){
+ border-radius:14px!important;background:#ffffff05!important}
+#main :is(.main-card-card,.main-trackList-trackListRow,.main-shelf-card,[data-encore-id=card]):hover{
+ background:#ffffff15!important;box-shadow:inset 0 0 0 1px #ffffff17;border-radius:13px!important}
+#main .Root__now-playing-bar{
+ margin:0!important;padding:0 8px!important;
+ background:linear-gradient(115deg,rgba(var(--ink),.23),transparent 39%,rgba(var(--ice),.15)),linear-gradient(#ffffff0e,transparent),#070a1ba8!important}
+#main .Root__now-playing-bar .cover-art{border-radius:11px;overflow:hidden;box-shadow:0 3px 14px #0005}
+#main .Root__now-playing-bar :is(.progress-bar,[data-testid=progress-bar]){
+ --fg-color:rgb(var(--ice))!important;--progress-bar-color:rgb(var(--ice))!important;--bg-color:#ffffff36!important}
+#main .Root__now-playing-bar [data-testid=control-button-playpause]{
+ background:linear-gradient(145deg,#fff,rgb(var(--ice)) 75%)!important;color:#060812!important;
+ box-shadow:0 0 20px rgba(var(--ice),.46),inset 0 1px 1px #fff}
+
+
+#prism{position:fixed;inset:0;z-index:2147483647;color:white;font-family:Arial,sans-serif;overflow:hidden;background:#050610;isolation:isolate;user-select:none}
+#prism[hidden]{display:none!important}
+#prism .mist{position:absolute;inset:-15%;background:center/cover;filter:blur(85px) saturate(180%);opacity:.43}
+#prism canvas{position:absolute;inset:0;width:100%;height:100%;background:radial-gradient(ellipse at center,#030415aa,transparent 75%)}
+#prism .scene{position:absolute;inset:12% 6%;display:grid;place-items:center;perspective:850px;text-align:center}
+#prism .line{font:1000 clamp(22px,6.6vw,145px)/1.02 "Arial Black",Arial,sans-serif;letter-spacing:-.055em;text-transform:uppercase;text-wrap:balance;overflow-wrap:anywhere;transform-style:preserve-3d;text-shadow:0 2px rgb(var(--ice)),0 4px #555574,0 6px #333349,0 8px #161728,0 14px 24px #000,0 0 48px rgba(var(--ice),.6)}
+
+#prism .scene{inset:0;pointer-events:none;perspective:900px}
+#prism .line{position:relative;width:max-content;white-space:nowrap;will-change:transform,opacity;font-family:"Arial Black",Arial,sans-serif;line-height:1.16;letter-spacing:-.06em}
+#prism .tail{position:absolute;inset:0;color:transparent;-webkit-text-stroke:2px rgb(var(--ice));text-shadow:none}
+#prism .caption{position:absolute;top:71%;left:14%;right:14%;font:650 clamp(16px,1.65vw,34px)/1.28 "Segoe UI";text-align:center;text-shadow:0 2px 10px #000;color:#e4e6efb0;text-wrap:balance}
+#prism .current{color:white;text-shadow:0 0 15px rgb(var(--ice));border-bottom:2px solid rgb(var(--ice))}
+#prism .signal{margin-left:auto;letter-spacing:.15em;font-size:11px;font-weight:800}
+#prism .signal:before{content:"";display:inline-block;margin-right:8px;width:9px;height:9px;border-radius:50%;background:#ffcd7e}
+#prism .live:before{background:#83ffcb;box-shadow:0 0 18px #7fffd4;transform:scale(calc(1 + var(--pulse)))}
+#prism .exit{margin-left:10px!important}
+#prism footer{flex-wrap:wrap;gap:7px}
+#prism footer button{padding:12px 16px;background:#0c0b1d8c}
+#prism footer span{font-size:12px;letter-spacing:.13em;margin-left:20px}
+#prism footer .delay{min-width:95px}
+#prism .mist{opacity:.35}
+#main button.prism-launch:has(svg.prism-icon){width:auto!important;min-width:79px!important;border:1px solid rgba(var(--ice),.62)!important;border-radius:23px!important;color:#fff!important;background:rgba(var(--ice),.15)!important;display:flex!important;align-items:center;justify-content:center;gap:5px;padding:0 9px!important;height:30px!important}
+#main button.prism-launch:has(svg.prism-icon):after{content:"Prism";font:700 13px "Segoe UI"}
+@media(max-width:1150px){#main button.prism-launch:has(svg.prism-icon){min-width:30px!important;padding:0 4px!important}#main button.prism-launch:has(svg.prism-icon):after{display:none}}
+
+
+#main :is(.Root__right-sidebar,.Root__now-playing-bar) :is([data-testid="context-item-link"],[data-testid="context-item-info-title"],[data-testid="context-item-info-artist"],.main-trackInfo-name,.main-trackInfo-artists,.main-nowPlayingView-trackInfo){color:#fff!important}
+#main [data-testid=control-button-playpause] svg,#main [aria-checked=true][data-encore-id=chip] span{color:#10111b!important;fill:currentColor}
+#main .Root__top-container::before{filter:blur(34px) saturate(235%);opacity:.72}
+#main :is(.Root__nav-bar,.Root__right-sidebar,.Root__main-view,.Root__now-playing-bar){border:1px solid #ffffff21!important;box-shadow:inset 0 1px 1px #ffffff40,inset 1px 0 #ffffff19,0 10px 35px #0003!important}
+#main .Root__now-playing-bar{overflow:visible}
+#prism .caption{z-index:1;color:#f2f4ffba}
+#prism .caption span.current{color:rgb(var(--ice));text-shadow:0 0 14px #000,0 2px 3px black}
+#prism .hero{position:relative;z-index:1}
+#prism .tail{font-style:italic}
+#main .Root__nav-bar,#main .Root__right-sidebar{overflow:hidden}
+#main :is(.Root__nav-bar,.Root__right-sidebar) :is(.main-yourLibraryX-library,.main-nowPlayingView-nowPlayingView,.main-yourLibraryX-entryPoints,[data-testid="now-playing-view"],[data-testid="your-library"]){background:transparent!important}
+#main :is(.Root__nav-bar,.Root__right-sidebar){--background-base:rgba(16,17,31,.36)!important}
+#main .Root__main-view{background:linear-gradient(124deg,#ffffff14,transparent 32%,rgba(var(--ink),.10)),#090a19a6!important}
+#prism footer button:focus-visible{outline:2px solid rgb(var(--ice))}
+#prism footer button:hover{background:rgba(var(--ice),.32)}
+#prism footer button:nth-child(2){min-width:82px;background:rgb(var(--ice));color:#10101b}
+#prism header,#prism footer{z-index:3}
+#prism .line{pointer-events:none}
+
+#prism header,#prism footer{position:absolute;left:4%;right:4%;display:flex;align-items:center;gap:15px;transition:opacity .4s}
+#prism header{top:5%}#prism footer{bottom:5%;justify-content:center}
+#prism img{width:62px;height:62px;border-radius:15px;box-shadow:0 6px 24px #0006}
+#prism strong{font-size:17px}#prism small{display:block;letter-spacing:.14em;color:rgb(var(--ice));margin-top:5px}
+#prism button{color:white;font:600 14px Arial;background:#ffffff17;border:1px solid #fff4;border-radius:30px;padding:12px 20px;cursor:pointer;backdrop-filter:blur(15px)}
+#prism button:hover{background:#fff3}#prism .exit{margin-left:auto}
+#prism.idle :is(header,footer){opacity:0}#prism.idle{cursor:none}
+
+`;
+    css.textContent +=
+      '\n#prism .ghost{position:absolute;left:12%;right:12%;font:850 clamp(18px,3.4vw,72px)/1.1 "Segoe UI";text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;filter:blur(4px);opacity:.28;pointer-events:none}\n#prism .up{bottom:73%}#prism .down{top:79%}\n#prism .phrase{white-space:normal;width:79vw;line-height:1;letter-spacing:-.05em;text-wrap:balance;overflow-wrap:anywhere}\n#prism .phrase .hero{width:100%}\n#prism .line[data-cut="1"] .hero{font-style:italic;color:rgb(var(--ice))}\n#prism .line[data-cut="2"] .tail{color:transparent;-webkit-text-stroke:2px white}\n#prism .line[data-cut="3"] .hero{font-family:Impact,"Arial Black",sans-serif;letter-spacing:0}\n#prism header .mode{margin-left:auto;font-size:12px;letter-spacing:.09em}\n#prism header .signal{margin-left:14px}\n#prism header button{white-space:nowrap}\n#prism header>div:first-of-type{min-width:0;overflow:hidden;max-height:63px}\n@media(max-width:960px){#prism header{flex-wrap:wrap;gap:6px}#prism header img{display:none}#prism header>div:first-of-type{max-width:25vw}#prism header button{padding:8px}}\n\r\n';
+    css.textContent += `
+#prism .desk{display:none}
+#prism.computer .desk{display:flex;position:absolute;inset:20% 9%;align-items:center;gap:8vw;pointer-events:none}
+#prism.computer :is(.scene,.ghost){display:none}
+#prism.computer canvas{opacity:.42}
+#prism.computer .caption{top:84%;font-size:1.3vw}
+#prism .disc{position:relative;flex:0 0 23vw;aspect-ratio:1;background:var(--art) center/cover;box-shadow:0 20px 70px #0009;transform:rotate(-6deg);isolation:isolate}
+#prism .disc:after{content:'';position:absolute;inset:0;background:inherit;box-shadow:inset 1px 1px #fff6}
+#prism .disc:before{content:'';position:absolute;inset:2% -28% 2% 32%;background:radial-gradient(circle,#111 2%,rgb(var(--ice)) 2.3% 19%,transparent 20%),repeating-radial-gradient(circle,#090911 0px,#24242b 2px,#0c0d11 4px);border-radius:50%;box-shadow:0 10px 35px #0009}
+#prism .panel{width:51vw;position:relative;background:#12141af5;border:1px solid #ffffff30;border-radius:16px;box-shadow:0 20px 80px #0008;font:600 clamp(12px,1.3vw,24px) Consolas,monospace;overflow-wrap:anywhere}
+#prism .bar{padding:1.2vw;border-bottom:1px solid #ffffff22;color:#bbb;display:flex;gap:1vw}
+#prism .bar:before{content:"●";color:#ff746a;text-shadow:1.15em 0 #ffcc54,2.3em 0 #43ce82;margin-right:2.5em}
+#prism .terminal{padding:2vw 2.2vw;font-size:clamp(20px,3vw,68px);line-height:1.1;text-wrap:balance}
+#prism .terminal:after{content:"▌";color:rgb(var(--ice))}
+#prism .diff{padding:.9vw 2vw;background:#fc616124;color:#ff9494}
+#prism .diff:before{content:"−  "}
+#prism .desk[data-shot="1"] .terminal{background:#53f0a019;color:#9ffac5}
+#prism .desk[data-shot="1"] .terminal:before{content:"+ "}
+#prism .desk:not([data-shot="1"]) .diff,#prism .desk[data-shot="0"] .bar{display:none}
+#prism .desk[data-shot="0"] .panel{background:none;border:0;box-shadow:none}
+#prism .desk[data-shot="0"] .terminal{font:950 3.9vw/.99 "Arial Black",Arial;text-transform:uppercase;letter-spacing:-.055em}
+#prism .desk[data-shot="0"] .terminal:after{display:block;content:attr(data-copy);color:transparent;-webkit-text-stroke:1.4px rgb(var(--ice));margin-top:.3em}
+#prism .arrows{position:absolute;bottom:-1em;right:4%;font:900 2.4vw Arial;color:white;text-shadow:0 2px 5px #000;transform:rotate(-18deg)}
+#prism .errors{display:none}
+#prism .desk[data-shot="3"] .errors{display:grid;gap:.6vw;padding:1vw 2vw}
+#prism .errors i{display:block;height:.48vw;background:linear-gradient(90deg,#ff716e,rgba(var(--ink),.4));transform-origin:left}
+#prism .desk[data-shot="3"] .bar{color:#ff8f91}
+#prism .desk[data-shot="2"] .terminal{background:linear-gradient(90deg,rgba(var(--ink),.5),transparent)}
+#prism .desk .panel{max-height:58vh}
+#prism .desk .terminal{max-height:39vh;overflow:hidden}
+
+`;
+    css.textContent +=
+      '\n#prism{--kick:0;--blast:0}\n#prism .mist{opacity:.28;transform:scale(calc(1 + var(--blast)*.14))}\n#prism.computer canvas{opacity:.79}\n#prism .desk .panel{background:#0a0b13e8;box-shadow:inset 0 1px #ffffff26,0 28px 74px #0009}\n#prism .desk[data-shot="0"] .terminal{font-size:clamp(32px,6vw,124px)}\n#prism .desk[data-shot="0"] .panel{background:none;box-shadow:none}\n#prism .desk[data-shot="2"] .terminal{font-size:clamp(30px,5vw,105px);letter-spacing:-.06em}\n#prism .desk .disc:before{transform:translateX(calc(var(--kick)*3vw))}\n#prism .halo{display:none;position:absolute;height:64vmin;width:64vmin;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-12deg) scale(calc(.95 + var(--kick)*.105));background:var(--art) center/cover;border:1px solid #ffffff55;box-shadow:0 0 90px rgba(var(--ink),.45);pointer-events:none}\n#prism[data-edit=orbit] .halo,#prism[data-edit=poster] .halo{display:block}\n#prism[data-edit=orbit] .halo{border-radius:50%;opacity:.67;box-shadow:0 0 0 1.3vmin #09091388,0 0 0 1.45vmin rgba(var(--ice),.6),0 0 0 5vmin #0003,0 0 0 5.12vmin #fff5,0 0 110px rgba(var(--ink),.8)}\n#prism[data-edit=orbit] .halo:after{content:\'\';position:absolute;inset:-4vmin;border:1vmin dashed rgba(var(--ice),.58);border-radius:50%;transform:rotate(var(--turn))}\n#prism[data-edit=poster] .halo{filter:grayscale(.84) contrast(1.2);opacity:.74}\n#prism[data-edit=poster] .hero{font-family:Impact,"Arial Black",sans-serif;letter-spacing:.01em;font-style:italic}\n#prism:is([data-edit=echo],[data-edit=supernova]) .hero:before,#prism:is([data-edit=echo],[data-edit=supernova]) .hero:after{content:attr(data-echo);position:absolute;inset:0;pointer-events:none;color:transparent;-webkit-text-stroke:1.6px rgba(var(--ice),.74);text-shadow:none;transform:translateY(-94%) skewX(-9deg);opacity:.55}\n#prism:is([data-edit=echo],[data-edit=supernova]) .hero:after{transform:translateY(94%) skewX(-9deg);-webkit-text-stroke-color:rgb(var(--ink))}\n#prism .phrase .hero:before,#prism .phrase .hero:after{display:none}\n#prism:is([data-edit=echo],[data-edit=supernova],[data-edit=poster],[data-edit=orbit]) .ghost{display:none}\n#prism[data-edit=supernova] .hero{color:white;text-shadow:0 4px rgb(var(--ice)),0 9px #171023,0 12px 36px #000,0 0 64px rgb(var(--ink))}\n#prism .caption,#prism.computer .caption{top:auto;bottom:14%;left:8%;right:8%;font:650 clamp(18px,1.65vw,36px)/1.26 "Segoe UI";color:#fffd;pointer-events:none;text-shadow:0 2px 6px black,0 0 12px black}\n#prism .caption .current{color:white;background:rgba(var(--ink),.55);border-radius:.25em;box-shadow:0 0 0 .09em rgba(var(--ink),.55);border:0}\n#prism .down{top:72%}\n#prism footer button:nth-child(5){border-color:rgba(var(--ice),.65);min-width:134px}\n#prism .ghost{opacity:.2}\n#prism .desk .diff{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n#prism .desk .arrows{pointer-events:none}\n@media(max-height:700px){#prism footer{bottom:2%}#prism .caption{bottom:16%}}\n\n';
+    css.textContent +=
+      '\n#prism .light{opacity:.91;background:none}\n#prism canvas:not(.light){opacity:.58;mix-blend-mode:screen}\n#prism .scene{isolation:isolate}\n#prism .scene:before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at center,#0009 0%,transparent 62%)}\n#prism .ghost{display:none}\n#prism .hero{letter-spacing:-.042em;text-shadow:0 .025em .05em #0006,0 .045em 0 rgba(var(--ink),.42),0 15px 42px #0009}\n#prism .halo{display:none}\n#prism .caption,#prism.computer .caption{bottom:15%;font:650 clamp(16px,1.8vw,35px)/1.45 "Segoe UI",sans-serif;color:#ffffffa8;left:10%;right:10%;text-shadow:0 2px 8px #000,0 0 25px #000}\n#prism .caption .current{color:white;background:none;box-shadow:none;border-bottom:3px solid rgb(var(--ice));border-radius:0;text-shadow:0 0 22px rgba(var(--ice),.9)}\n#prism .caption span{transition:color .1s}\n#prism .caption.waiting{bottom:39%;font-size:clamp(22px,4.5vw,86px);font-weight:800;color:white;line-height:1.05}\n#prism .deck{pointer-events:none;position:absolute;inset:0;isolation:isolate;overflow:hidden}\n#prism .deck i{position:absolute;inset:0;background:var(--art) center/cover;opacity:0;will-change:transform}\n#prism[data-edit=parallax] .deck i{opacity:.68;filter:grayscale(.65) contrast(1.32);clip-path:polygon(0 0,26% 0,14% 100%,0 100%)}\n#prism[data-edit=parallax] .deck i:nth-child(2){clip-path:polygon(27% 0,53% 0,41% 100%,15% 100%);opacity:.36}\n#prism[data-edit=parallax] .deck i:nth-child(3){clip-path:polygon(54% 0,80% 0,68% 100%,42% 100%);opacity:.43}\n#prism[data-edit=parallax] .deck i:nth-child(4){clip-path:polygon(81% 0,100% 0,100% 100%,69% 100%)}\n#prism[data-edit=sleeve] .halo{display:block;border-radius:4px;width:32vw;height:32vw;left:25%;box-shadow:0 30px 90px #0009,1em 1em rgba(var(--ink),.48),2em 2em rgba(var(--ice),.18)}\n#prism[data-edit=sleeve] .scene{left:42%;right:2%}\n#prism[data-edit=sleeve] .line{transform-origin:center}\n#prism[data-edit=sleeve] .hero{font-style:italic;color:white}\n#prism[data-edit=sleeve] .caption{left:46%;right:5%;bottom:21%;text-align:center}\n#prism[data-edit=sleeve] .caption.waiting{bottom:42%;font-size:3.4vw}\n#prism[data-edit=echo] .hero{font-family:Impact,"Arial Black";font-style:italic}\n#prism[data-edit=fold] .hero{color:rgb(var(--ice));font-family:Impact,"Arial Black";letter-spacing:.015em}\n#prism[data-edit=poster] .halo{width:51vmin;height:64vmin;filter:grayscale(1) contrast(1.22);border:10px solid #f4f3ea;transform:translate(-50%,-50%) rotate(9deg)}\n#prism[data-edit=poster] .hero{font-family:Georgia,serif;font-style:italic;font-weight:800;letter-spacing:-.075em}\n#prism[data-edit=orbit] .halo{height:51vmin;width:51vmin}\n#prism[data-edit=supernova] canvas:not(.light){opacity:.94}\n#prism[data-edit=supernova] .hero{font-family:Impact,"Arial Black";letter-spacing:.015em}\n#prism .shutter{position:absolute;inset:0;pointer-events:none;z-index:2;opacity:0;background:linear-gradient(114deg,transparent 15%,rgba(var(--ink),.83) 38%,rgba(var(--ice),.8) 42%,#080814 43%,#080814 68%,transparent 69%);mix-blend-mode:screen}\n#prism footer{width:max-content;max-width:95%;margin:auto;left:0;right:0;background:#060912a6;border-radius:40px;backdrop-filter:blur(22px);padding:7px;border:1px solid #ffffff26}\n#prism footer button{background:transparent;border:1px solid transparent}\n#prism footer button:nth-child(2){background:white;color:#0d0d18}\n#prism header .mode{color:rgb(var(--ice));background:#0809119c}\n#prism .guide{position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 10vw #0006}\n#prism .guide:before,#prism .guide:after{content:\'\';position:absolute;left:4%;right:4%;height:1px;background:linear-gradient(90deg,transparent,rgba(var(--ice),.55),transparent);opacity:.38}\n#prism .guide:before{top:3%}#prism .guide:after{bottom:3%}\n#prism .line.phrase{width:75vw}\n#prism[data-edit=sleeve] .line.phrase{width:47vw}\n#prism .hero:empty:before,#prism .hero:empty:after{display:none}\n#prism[data-edit=supernova] .hero:before,#prism[data-edit=supernova] .hero:after{opacity:.36}\n\n#prism:is([data-edit=supernova],[data-edit=echo]) .hero:after{transform:translateY(79%) skewX(-8deg) scale(.81);opacity:.31}\n#prism:is([data-edit=supernova],[data-edit=echo]) .hero:before{transform:translateY(-79%) skewX(-8deg) scale(.81);opacity:.31}\n#prism .caption:not(.waiting){background:linear-gradient(90deg,transparent,#04040a5e 32%,#04040a5e 68%,transparent);padding:.18em .65em;border-radius:2em}\n#prism .caption.waiting{font-size:clamp(20px,3.2vw,62px);max-height:38vh;overflow:hidden;line-height:1.18}\n#prism .hero:empty,#prism .tail:empty{visibility:hidden}\n#prism header{z-index:4}\n@media(max-width:960px){#prism footer{gap:1px}#prism footer button{font-size:12px;padding:9px}#prism footer span{margin-left:4px}#prism .caption{bottom:19%}}\n';
+    document.head.append(css);
+    const el = document.createElement("div");
+    el.id = "prism";
+    el.hidden = true;
+    el.innerHTML =
+      '<div class="mist"></div><canvas></canvas><div class="ghost up"></div><div class="ghost down"></div><div class="scene"><div class="line"><div class="tail"></div><div class="hero"></div></div></div><div class="caption"></div><header><img alt=""><div><strong></strong><small></small></div><button class="mode" title="Clear imported lyrics">Timing</button><button class="import">Load LRC</button><div class="signal"></div><button class="prefs"></button><button class="exit"></button><section class="options" hidden><b>Settings</b><label>Developer controls <input class="debugToggle" type="checkbox"></label><button class="sync">Refresh word timings</button></section></header><footer><button></button><button></button><button></button><time class="elapsed">0:00</time><input class="seek" type="range" aria-label="Playback position" min="0" max="1" step="1"><time class="duration">0:00</time><div class="volbox"><i class="volumeIcon"></i><input type="range" aria-label="Spotify volume" class="volume" min="0" max="100" step="1"><time class="percent"></time></div></footer>';
+    css.textContent +=
+      "#prism:is([data-edit=corona],[data-edit=canyon],[data-edit=loom],[data-edit=prism],[data-edit=eclipse]) canvas:not(.light){opacity:.94}#prism .hero{backface-visibility:hidden}#prism footer{max-width:96vw}#prism footer button{white-space:nowrap}";
+    css.textContent +=
+      "#prism:not(.developer) :is(.mode,.import,.signal,.sync),#prism .options[hidden]{display:none!important}\n#prism:not(.developer) .prefs{margin-left:auto}\n#prism :is(.prefs,.exit){display:grid;place-items:center;padding:0;width:44px;height:44px;background:#090b14aa}\n#prism .options{position:absolute;top:calc(100% + 12px);right:0;width:235px;padding:20px;border-radius:20px;background:#0a0d19ed;border:1px solid #ffffff30;font:500 14px system-ui;box-shadow:0 15px 50px #0007;backdrop-filter:blur(24px)}\n#prism .options label{margin-top:15px;display:flex;align-items:center;justify-content:space-between;cursor:pointer}\n#prism .options input{width:18px;height:18px;accent-color:rgb(var(--ice))}\n#prism .sync{margin-top:14px;width:100%}\n#prism footer{display:flex;gap:10px;flex-wrap:nowrap;box-sizing:border-box;width:min(95vw,1040px);bottom:3%;padding:10px 20px;box-shadow:0 8px 35px #0005;background:#080b15db}\n#prism footer button{display:grid;place-items:center;padding:0;width:36px;height:38px;flex:none}\n#prism footer button:nth-child(2){width:48px;min-width:48px;height:48px;border-radius:50%;background:white;color:#080b15}\n#prism footer .look{width:auto;padding:0 13px;background:#ffffff0e;border-color:#ffffff20}\n#prism footer time{font:600 12px/1 system-ui;font-variant-numeric:tabular-nums;min-width:34px;text-align:center;color:#eee}\n#prism .volbox{display:flex;align-items:center;gap:9px;padding-left:14px;border-left:1px solid #ffffff30}\n#prism .volumeIcon{display:flex}\n#prism footer input[type=range]{appearance:none;margin:0;background:transparent;height:30px;cursor:pointer;min-width:0;accent-color:rgb(var(--ice))}\n#prism .seek{flex:1;width:0}\n#prism .volume{width:clamp(65px,8vw,115px)}\n#prism footer input::-webkit-slider-runnable-track{height:5px;border-radius:6px;background:linear-gradient(90deg,rgb(var(--ice)) var(--fill),#ffffff36 var(--fill))}\n#prism footer input::-webkit-slider-thumb{appearance:none;background:white;width:13px;height:13px;border-radius:50%;margin-top:-4px;box-shadow:0 0 12px #fff5}\n#prism footer input:hover::-webkit-slider-thumb{transform:scale(1.25)}\n@media(max-width:790px){#prism footer{gap:4px;padding:6px 9px}#prism footer :is(.percent,.volumeIcon,.look){display:none}#prism .volbox{padding-left:6px}}\n@media(max-height:760px){#prism footer{bottom:1%;padding-block:4px}#prism .caption{bottom:15%}}";
+    document.body.append(el);
+    const q = (s) => el.querySelector(s),
+      cv = q("canvas"),
+      ctx = cv.getContext("2d"),
+      line = q(".line"),
+      buttons = el.querySelectorAll("footer button");
+    let revision = 0,
+      paintRetry = 0,
+      qualityHold = 0;
+    let uri,
+      art,
+      title,
+      lyrics = [],
+      beats = [],
+      segments = [],
+      a,
+      b,
+      last,
+      loaded,
+      frame,
+      timer,
+      full = false,
+      soft = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches || false;
+    function palette(x, y) {
+      const rgb = (h) =>
+        h
+          .slice(1)
+          .match(/../g)
+          .map((n) => parseInt(n, 16));
+      a = rgb(x);
+      b = rgb(y);
+      // Expand the artwork's chroma, keeping muted sleeves in a related palette.
+      function vivid(rgb, shift) {
+        const [r, g, b] = rgb,
+          hi = Math.max(...rgb),
+          lo = Math.min(...rgb),
+          d = hi - lo;
+        const sector = hi === r ? (g - b) / d : hi === g ? 2 + (b - r) / d : 4 + (r - g) / d;
+        const h = (d < 6 ? 216 : sector * 60 + 360) + shift;
+        const sat = Math.min(0.91, 0.62 + d / 500);
+        return [0, 8, 4].map((k) => {
+          const n = (k + h / 30) % 12;
+          return Math.round(255 * (0.59 - 0.41 * sat * Math.max(-1, Math.min(n - 3, 9 - n, 1))));
+        });
+      }
+      a = vivid(a, 0);
+      b = vivid(b, 0);
+      if (Math.hypot(...a.map((v, i) => v - b[i])) < 130) b = vivid(a, -57);
+      root.style.setProperty("--ice", a.map((v) => Math.round(65 + 0.74 * v)).join(","));
+      root.style.setProperty("--ink", b.join(","));
+    }
+    function durationMs() {
+      try {
+        const n = P.getDuration();
+        return Number.isFinite(n) && n > 0 ? n : 0;
+      } catch {
+        return 0;
+      }
+    }
+    function isRunning() {
+      try {
+        return !!P.isPlaying();
+      } catch {
+        return false;
+      }
+    }
+    function nowItem() {
+      const item = [
+        S.Player?.data?.item,
+        S.Player?.origin?._state?.item,
+        P.data?.item,
+        P.origin?._state?.item,
+      ].find((x) => x?.uri && x.metadata?.title);
+      if (item?.uri && item.metadata?.title) return item;
+      const bar = document.querySelector(".Root__now-playing-bar");
+      const link = bar?.querySelector('a[href*="/track/"]');
+      const id = link?.href?.match(/\/track\/([A-Za-z0-9]{22})/)?.[1];
+      if (!id) return item;
+      return {
+        uri: "spotify:track:" + id,
+        metadata: {
+          title:
+            link.textContent || bar.querySelector("[data-testid=context-item-info-title]")?.textContent,
+          artist_name: bar.querySelector('a[href*="/artist/"]')?.textContent,
+          image_url: bar.querySelector("img")?.src,
+        },
+      };
+    }
+    function track() {
+      if (S.Player?.getProgress && S.Player !== P) P = S.Player;
+      const item = nowItem(),
+        m = item?.metadata;
+      if (!item?.uri || !m) return;
+      if (uri === item.uri) return;
+
+      const key = (uri = item.uri);
+      revision++;
+      lastBurst = -Infinity;
+      echoes.forEach((x) => x.remove());
+      echoes = [];
+      transportClock = {};
+      sceneName = "";
+      sizeKey = "";
+      oldRow = oldWord = null;
+      seq = [];
+      lastDraw = -1;
+      stamp = -Infinity;
+      levels = {};
+      skipEffects = false;
+      paintCost = carried = 0;
+      prev = performance.now();
+      qualityHold = prev + 700;
+      for (const layer of [stage, cv, hero, cover, deck, shutter])
+        layer.getAnimations().forEach((x) => x.cancel());
+      if (!el.hidden && !soft && theme === "prism")
+        cv.animate(
+          [
+            { transform: "perspective(900px) translateZ(155px) rotateZ(7deg)", opacity: 0.26 },
+            { transform: "none", opacity: 1 },
+          ],
+          { duration: 440, easing: "cubic-bezier(.13,.78,.25,1)" },
+        );
+      priority = 0;
+      source = "";
+      loaded = null;
+      last = null;
+      lyrics = [];
+      beats = [];
+      segments = [];
+      title = m.title || item.name || "Prism";
+      q("strong").textContent = title;
+      q("small").textContent = m.artist_name || "";
+      art = m.image_xlarge_url || m.image_large_url || m.image_url || item.images?.[0]?.url || "";
+      const url = art.replace("spotify:image:", "https://i.scdn.co/image/");
+      q("img").hidden = !url;
+      if (url) q("img").src = url;
+      root.style.setProperty("--art", url ? "url(" + JSON.stringify(url) + ")" : "none");
+      q(".mist").style.backgroundImage = url ? "url(" + JSON.stringify(url) + ")" : "none";
+      palette("#59ceff", "#9b56ff");
+      if (art) colors(key, art, url, revision);
+      library10.stage(key, {
+        title,
+        artist: m.artist_name,
+        isrc: m.isrc,
+        duration: durationMs() / 1000,
+      });
+      if (!el.hidden) data(key);
+    }
+    async function colors(key, id, url, rev) {
+      try {
+        const c = await S.colorExtractor(id);
+        const v = Object.values(c || {}).filter((h) => /^#[0-9a-f]{6}$/i.test(h));
+        if (v.length) {
+          if (rev === revision && uri === key)
+            palette(c.VIBRANT || v[0], c.DARK_VIBRANT || v[1] || v[0]);
+          return;
+        }
+      } catch {}
+      try {
+        const im = new Image();
+        im.crossOrigin = "anonymous";
+        im.src = url;
+        await im.decode();
+        const g = document.createElement("canvas").getContext("2d");
+        g.drawImage(im, 0, 0, 16, 16);
+        const d = g.getImageData(0, 0, 16, 16).data,
+          px = [];
+        for (let i = 0; i < d.length; i += 4) px.push([...d.slice(i, i + 3)]);
+        const sat = (p) => Math.max(...p) - Math.min(...p);
+        px.sort((u, v) => sat(v) - sat(u));
+        const hex = (p) => "#" + p.map((n) => n.toString(16).padStart(2, "0")).join("");
+        if (rev === revision && uri === key) palette(hex(px[12]), hex(px[104]));
+      } catch {}
+    }
+    function data(k) {
+      if (!k?.startsWith("spotify:track:") || loaded === k) return;
+      const rev = revision;
+      loaded = k;
+      library10.stage(k, {
+        title,
+        artist: nowItem()?.metadata?.artist_name,
+        duration: durationMs() / 1000,
+      });
+      const id = k.split(":")[2];
+      Promise.resolve()
+        .then(() =>
+          S.CosmosAsync.get(
+            "https://spclient.wg.spotify.com/color-lyrics/v2/track/" +
+              id +
+              "?format=json&vocalRemoval=false&market=from_token",
+          ),
+        )
+        .then((r) => {
+          if (revision === rev && r?.lyrics?.syncType === "LINE_SYNCED")
+            accept(
+              k,
+              r.lyrics.lines.map((l) => ({
+                start: Number(l.startTimeMs) / 1000,
+                text: l.words?.trim() || "",
+              })),
+              "Spotify",
+              1.5,
+            );
+        })
+        .catch(() => {});
+      Promise.resolve()
+        .then(() => S.getAudioData(k))
+        .then((r) => {
+          if (rev === revision && k === uri) {
+            beats = Array.isArray(r?.beats) ? r.beats : [];
+            segments = Array.isArray(r?.segments) ? r.segments : [];
+          }
+        })
+        .catch(() => {});
+    }
+    function at(list, t) {
+      let lo = 0,
+        hi = list.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (list[mid].start <= t) lo = mid + 1;
+        else hi = mid;
+      }
+      return list[lo - 1];
+    }
+    function makeLight() {
+      const layer = document.createElement("canvas");
+      layer.className = "light";
+      el.insertBefore(layer, cv);
+      const gl = layer.getContext("webgl2", {
+        antialias: false,
+        alpha: false,
+        powerPreference: "high-performance",
+      });
+      if (!gl) {
+        layer.remove();
+        return () => {};
+      }
+      layer.addEventListener("webglcontextlost", (e) => {
+        e.preventDefault();
+        layer.style.visibility = "hidden";
+      });
+      layer.addEventListener("webglcontextrestored", () => {
+        layer.remove();
+        try {
+          paint = makeLight();
+        } catch {
+          paint = () => {};
+        }
+      });
+      const shader = (type, src) => {
+        const sh = gl.createShader(type);
+        gl.shaderSource(sh, src);
+        gl.compileShader(sh);
+        if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(sh));
+        return sh;
+      };
+      const p = gl.createProgram();
+      gl.attachShader(
+        p,
+        shader(
+          gl.VERTEX_SHADER,
+          `#version 300 es
+ void main(){vec2 v=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(v*2.-1.,0.,1.);}`,
+        ),
+      );
+      gl.attachShader(
+        p,
+        shader(
+          gl.FRAGMENT_SHADER,
+          `#version 300 es
+ precision highp float;
+ uniform vec2 res;
+ uniform vec3 ice,ink;
+ uniform vec4 audio;
+ uniform float time,scene;
+ out vec4 frag;
+ mat2 turn(float a){float s=sin(a),c=cos(a);return mat2(c,s,-s,c);}
+ float fog(float d,float s){return s/(abs(d)+s);}
+ float line(float v){return abs(fract(v+.5)-.5);}
+ void main(){
+ vec2 uv=(gl_FragCoord.xy-.5*res)/res.y;
+ float t=time,b=audio.x,h=audio.y,d=audio.z,treble=audio.w;
+ vec2 q=uv+vec2(.048*sin(t*.64),.043*cos(t*.78));
+ q*=turn(.08*sin(t*.37)+.26*d);
+ float r=max(.012,length(q)),a=atan(q.y,q.x);
+ vec3 col=.012+.034*mix(ice,ink,.5+.5*sin(t+a));
+ vec3 c=mix(ice,ink,.5+.5*cos(2.*a+t*.55+r*3.));
+ if(scene<.5){
+ // Refracted radial light in a receding, faceted shaft.
+ float u=a*.15915494+t*.032+sin(r*5.-t)*.025;
+ float z=.43/r+t*.54+d*.15;
+ float edge=line(u*12.);
+ float tile=line(z+sin(u*25.)*.08);
+ col+=c*(.16*fog(edge,.009)+.23*fog(tile,.011))*(.5+b);
+ col+=c*pow(max(0.,cos(u*50.265+t+z*.45)),18.)*(.16+.42*h);
+ col+=mix(c,vec3(1.),.34)*fog(tile,.003)*smoothstep(.28,.5,edge)*(.6+treble);
+ }else if(scene<1.5){
+ // Long-exposure ribbons, layered like folded sheets of glass.
+ for(int i=0;i<7;i++){
+ float k=float(i),x=q.x*(2.4+k*.16)+t*.53+k*.57;
+ float y=q.y+.23*sin(x)+.12*cos(x*1.68-t*.74)+.032*(k-3.)+.08*b*sin(x*2.);
+ vec3 band=mix(ink,ice,k/6.);
+ col+=band*(.14*fog(y,.016)+.41*fog(y,.0018)+.08*fog(y+.026,.04))*(.8+.6*h);
+ }
+ }else if(scene<2.5){
+ // Moving perspective floor and ceiling with a central skyline.
+ float y=abs(q.y)+.014,z=.25/y;
+ vec2 grid=vec2(q.x*z*5.+.15*sin(t),z+t*.68);
+ float lanes=fog(line(grid.x),.014)+fog(line(grid.y),.014);
+ col+=c*(lanes*.55+.07)*smoothstep(.03,.36,y);
+ col+=mix(ink,ice,.5+.5*sin(q.x*5.+t))*fog(y-.065,.033)*(.35+.42*b);
+ }else{
+ // A tunnel of nested, twisting squares.
+ for(int i=0;i<10;i++){
+ float f=fract(float(i)/10.+t*.15);
+ vec2 z=turn(1.72*f+t*.28+sin(f*6.28+t)*.17)*q;
+ float border=max(abs(z.x),abs(z.y))-f*f*1.15;
+ col+=mix(ice,ink,f)*fog(border,.003+f*.002)*(.5+h*.62)*smoothstep(.05,.32,f)*(1.-smoothstep(.83,1.,f));
+ }
+ }
+ float streak=pow(max(0.,sin(a*69.+sin(a*12.+t)*3.)),32.);
+ col+=c*d*(.35+streak*1.65)*smoothstep(.16,.72,r);
+ col*=.27+.85*smoothstep(.08,.61,r);
+ col+=.024*fract(sin(dot(floor(gl_FragCoord.xy),vec2(41.7,63.1)))*916.3);
+ frag=vec4(1.-exp(-col*1.16),1.);
+ }`,
+        ),
+      );
+      gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error("Light shader failed");
+      gl.useProgram(p);
+      const loc = Object.fromEntries(
+        ["res", "ice", "ink", "audio", "time", "scene"].map((k) => [k, gl.getUniformLocation(p, k)]),
+      );
+      let clock = 0;
+      return function light(w, h, dt, bass, hit, impact, high, soft, scene, a, b) {
+        const W = Math.floor(w * 0.7),
+          H = Math.floor(h * 0.7);
+        if (layer.width !== W || layer.height !== H) {
+          layer.width = W;
+          layer.height = H;
+          gl.viewport(0, 0, W, H);
+        }
+        clock += dt * (soft ? 0.2 : 1 + 0.4 * bass + impact * 2.5);
+        gl.uniform2f(loc.res, W, H);
+        gl.uniform1f(loc.time, clock);
+        gl.uniform1f(
+          loc.scene,
+          {
+            helix: 1,
+            slipstream: 0,
+            shatter: 3,
+            loom: 1,
+            corona: 0,
+            prism: 3,
+            canyon: 2,
+            eclipse: 1,
+            flight: 0,
+            supernova: 0,
+            echo: 2,
+            orbit: 3,
+            poster: 1,
+            parallax: 2,
+            fold: 3,
+          }[scene] ?? 1,
+        );
+        gl.uniform3fv(
+          loc.ice,
+          a.map((n) => n / 255),
+        );
+        gl.uniform3fv(
+          loc.ink,
+          b.map((n) => n / 255),
+        );
+        gl.uniform4f(loc.audio, soft ? 0 : bass, hit, impact, high);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      };
+    }
+    let paint;
+    try {
+      paint = makeLight();
+    } catch (e) {
+      q(".light")?.remove();
+      paint = () => {};
+      console.warn("Prism canvas fallback", e);
+    }
+
+    function makeWaves(cv) {
+      const c = cv.getContext("2d"),
+        glow = document.createElement("canvas"),
+        g = glow.getContext("2d");
+      const { sin, cos, exp, pow, PI } = Math,
+        tau = 2 * PI;
+      const ink = (a, f) => "rgba(" + a.join(",") + "," + Math.min(1, f) + ")";
+      let seed = 8172;
+      function rand() {
+        seed = (1664525 * seed + 1013904223) >>> 0;
+        return seed / 4294967296;
+      }
+      const dust = Array.from({ length: 560 }, () => {
+        const p = rand() * tau;
+        return [cos(p), sin(p), rand(), 0.4 + rand() * 1.35, rand()];
+      });
+      let clock = 0,
+        travel = 0,
+        rush = 0,
+        prev = 0,
+        cooldown = 0;
+      const pulses = [],
+        N = 144,
+        rows = 52;
+      const grid = Array.from({ length: rows }, () => new Float32Array((N + 1) * 2));
+      return function draw({
+        t,
+        dt,
+        bass,
+        hit,
+        drop,
+        high,
+        level,
+        a,
+        b,
+        soft,
+        impact = 0,
+        intense = false,
+      }) {
+        const w = cv.width,
+          h = cv.height;
+        if (!w || !h) return;
+        const d = Math.min(0.075, Math.max(0, dt)),
+          motion = soft ? 0.35 : 1;
+        clock += d * motion * (0.69 + 0.38 * level + 0.6 * drop);
+        travel += d * motion * (0.081 + 0.038 * level + 0.073 * bass + 0.22 * drop + 0.36 * impact);
+        rush += d * motion * (0.07 + 0.052 * level + 0.39 * drop + 0.5 * impact + 0.08 * hit);
+        cooldown -= d;
+        if (cooldown <= 0 && (drop > prev + 0.13 || hit > 0.69)) {
+          pulses.push({ r: 0, p: Math.max(drop, hit * 0.52) });
+          cooldown = soft ? 0.9 : 0.34;
+        }
+        prev = drop;
+        for (const p of pulses) p.r += d * motion * (0.85 + 0.34 * p.p);
+        while (pulses.length && pulses[0].r > 1.25) pulses.shift();
+        const u = clock,
+          k = Math.min(w / 1300, h / 710),
+          power = motion * (0.39 * bass + 0.17 * hit + 0.68 * drop);
+        const cx = w * (0.5 + 0.049 * sin(u * 0.47)),
+          cy = h * (0.5 + 0.029 * cos(u * 0.6));
+        c.save();
+        c.setTransform(1, 0, 0, 1, 0, 0);
+        c.clearRect(0, 0, w, h);
+        c.globalCompositeOperation = "lighter";
+        c.translate(cx, cy);
+        c.rotate(motion * (0.047 * sin(0.38 * u) + drop * 0.12 * sin(1.5 * u)) + 0.019 * sin(0.71 * u));
+        function haze(x, y, rx, ry, col, opacity) {
+          c.save();
+          c.translate(x, y);
+          c.scale(rx, ry);
+          const gradient = c.createRadialGradient(0, 0, 0, 0, 0, 1);
+          gradient.addColorStop(0, ink(col, opacity));
+          gradient.addColorStop(0.38, ink(col, opacity * 0.38));
+          gradient.addColorStop(1, ink(col, 0));
+          c.fillStyle = gradient;
+          c.fillRect(-1, -1, 2, 2);
+          c.restore();
+        }
+        haze(-0.37 * w, 0.19 * h, 0.48 * w, 0.42 * h, a, 0.16 + 0.1 * power);
+        haze(0.38 * w, -0.17 * h, 0.5 * w, 0.48 * h, b, 0.15 + 0.1 * power);
+        const colors = [a, b],
+          white = [232, 244, 255];
+        const shift = (travel * rows) % 1;
+        for (let side = 0; side < 2; side++) {
+          const sign = side ? -1 : 1,
+            col = colors[side],
+            other = colors[1 - side];
+          const gradient = c.createLinearGradient(-w * 0.55, 0, w * 0.55, 0);
+          gradient.addColorStop(0, ink(col, 1));
+          gradient.addColorStop(0.38, ink(col, 0.72));
+          gradient.addColorStop(0.62, ink(other, 0.72));
+          gradient.addColorStop(1, ink(other, 1));
+          const phase = side * 2.36 + u * 1.26;
+          for (let j = 0; j < rows; j++) {
+            const z = (j + shift) / rows,
+              depth = z * z,
+              row = grid[j];
+            let shock = 0;
+            for (const p of pulses) shock += exp(-((z - p.r) ** 2) * 205) * p.p;
+            const span = w * (0.42 + 0.73 * depth),
+              offset = w * 0.068 * sin(phase * 0.6 + z * 4) * z;
+            const bend = phase + z * 6.3,
+              swell = sin(phase * 0.7 - z * 8);
+            const amp = (0.055 + 0.113 * z) * (1 + power * 0.86 + 0.94 * shock + impact * 0.67);
+            for (let i = 0; i <= N; i++) {
+              const x = (2 * i) / N - 1,
+                X = span * x + offset;
+              const wave =
+                sin(x * 5.8 + bend) * 0.52 +
+                0.31 * sin(x * 10.7 - z * 8 + phase * 0.63) +
+                0.16 * cos(x * 16.1 + z * 11 - phase * 1.22) +
+                (0.028 + 0.047 * high) * sin(x * 37 - z * 13 + phase * 2);
+              const bank = Math.min(1, Math.abs(X / w) * 2.45);
+              const y =
+                0.134 +
+                0.574 * depth +
+                0.023 * swell * z +
+                amp * (wave * (0.34 + 1.16 * bank) - 0.97 * bank * bank) -
+                0.105 * shock * (0.26 + 0.74 * bank);
+              row[i * 2] = X;
+              row[i * 2 + 1] = sign * h * y;
+            }
+            const fade = Math.min(1, z * 7, (1 - z) * 8) * (side ? 0.74 : 1);
+            const filament = 0.5 + 0.5 * cos(tau * (z * 3.3 - travel * 2.2 + side * 0.27));
+            const bright = filament ** 8;
+            c.globalAlpha = fade * (0.12 + 0.1 * z + 0.17 * bright + 0.085 * power + 0.22 * shock);
+            c.strokeStyle = gradient;
+            c.lineWidth = k * (0.76 + 0.63 * z + bright * 0.87 + shock * 1.6);
+            c.beginPath();
+            c.moveTo(row[0], row[1]);
+            for (let i = 2; i < row.length; i += 2) c.lineTo(row[i], row[i + 1]);
+            c.stroke();
+            if (bright > 0.77 || shock > 0.36) {
+              c.globalAlpha = fade * (0.19 * bright + 0.24 * shock);
+              c.strokeStyle = ink(white, 1);
+              c.lineWidth = k * 0.73;
+              c.stroke();
+            }
+          }
+          c.globalAlpha = 0.095 + 0.055 * power;
+          c.strokeStyle = gradient;
+          c.lineWidth = k * 0.69;
+          c.beginPath();
+          for (let i = 0; i <= N * 2; i += 6) {
+            c.moveTo(grid[3][i], grid[3][i + 1]);
+            for (let j = 4; j < rows - 2; j++) c.lineTo(grid[j][i], grid[j][i + 1]);
+          }
+          c.stroke();
+        }
+        c.globalAlpha = 1;
+        for (const p of pulses) {
+          const r = p.r;
+          if (r < 0.06 || r > 0.96) continue;
+          c.strokeStyle = ink(b, 0.17 * p.p * sin(PI * r));
+          c.lineWidth = k * (1 + 3 * r);
+          c.beginPath();
+          c.ellipse(0, 0, w * r * 0.85, h * r * 0.74, 0, 0, tau);
+          c.stroke();
+        }
+        // Bass bursts move through depth, with no full-frame flashes.
+        if (!soft && drop > 0.035) {
+          c.save();
+          c.rotate(u * 0.34);
+          for (let j = 0; j < 7; j++) {
+            const z = (j / 7 + travel * 1.9) % 1;
+            const r = (0.09 + 0.82 * z * z) * h;
+            c.lineWidth = k * (0.8 + z * 3.8);
+            c.strokeStyle = ink(j % 2 ? a : b, 0.64 * drop * sin(PI * z));
+            c.beginPath();
+            for (let i = 0; i < 12; i++) {
+              const angle = (i * tau) / 12 + j * 0.09;
+              c.moveTo(r * 1.35 * cos(angle), r * sin(angle));
+              c.lineTo(r * 1.35 * cos(angle + 0.32), r * sin(angle + 0.32));
+            }
+            c.stroke();
+          }
+          c.restore();
+        }
+        if (!soft && (impact > 0.035 || intense)) {
+          const force = Math.max(impact, intense ? 0.24 : 0);
+          c.save();
+          c.rotate(u * 0.51 + force * 0.45);
+          // A broken ring tunnel rushes from the vanishing point to the frame edges.
+          for (let j = 0; j < 13; j++) {
+            const z = (j / 13 + travel * 2.8) % 1,
+              r = h * (0.14 + 0.99 * z * z);
+            c.rotate(0.094 + 0.045 * force);
+            c.lineWidth = k * (0.6 + 4.8 * z * z);
+            c.strokeStyle = ink(j % 2 ? a : b, 0.61 * force * sin(PI * z));
+            c.beginPath();
+            for (let n = 0; n < 8; n++) {
+              const p = (n * tau) / 8;
+              c.moveTo(r * cos(p), r * sin(p));
+              c.arc(0, 0, r, p, p + 0.58);
+            }
+            c.stroke();
+          }
+          for (let j = 0; j < 3; j++) {
+            c.strokeStyle = ink([a, b, white][j], (0.26 + 0.36 * hit) * force);
+            c.lineWidth = (j + 1) * k;
+            c.beginPath();
+            for (let i = j; i < 189; i += 3) {
+              const [x, y, s, v] = dust[i],
+                z = (s + rush * v * 1.6) % 1;
+              const r = 0.16 + 0.71 * z * z,
+                l = 0.01 + z * z * (0.1 + 0.34 * force);
+              c.moveTo(x * w * r, y * h * r);
+              c.lineTo(x * w * (r + l), y * h * (r + l));
+            }
+            c.stroke();
+          }
+          c.restore();
+        }
+
+        // Broken triangular facets that accelerate outward, leaving the centre clear.
+        if (!soft && impact > 0.09) {
+          c.save();
+          for (let j = 0; j < 86; j++) {
+            const [vx, vy, seed, speed] = dust[j];
+            const end = (1 - impact) * speed;
+            if (end > 1) continue;
+            const z = 0.16 + end * end * 0.89 + 0.12 * seed;
+            const x = vx * w * z,
+              y = vy * h * z;
+            const angle = seed * 100 + end * 6,
+              cs = cos(angle),
+              sn = sin(angle);
+            const radius = k * (6 + seed * 21) * (1 + end);
+            c.globalAlpha = 0.9 * impact * (0.25 + seed * 0.7);
+            c.fillStyle = ink(j % 2 ? a : b, 0.23);
+            c.strokeStyle = ink(j % 5 ? b : white, 0.7);
+            c.lineWidth = k * 1.5;
+            c.beginPath();
+            c.moveTo(x + radius * cs, y + radius * sn);
+            c.lineTo(x - radius * sn * 0.47, y + radius * cs * 0.47);
+            c.lineTo(x - radius * (0.4 * cs - 0.23 * sn), y - radius * (0.4 * sn + 0.23 * cs));
+            c.closePath();
+            c.fill();
+            c.stroke();
+          }
+          c.restore();
+        }
+
+        const count = soft ? 150 : dust.length;
+        for (let m = 0; m < 3; m++) {
+          c.strokeStyle = ink(m === 2 ? white : colors[m], 1);
+          for (let i = m; i < count; i += 3) {
+            const [x, y, s, v, l] = dust[i],
+              z = (s + rush * v) % 1;
+            const r = 0.09 + 0.76 * z * z;
+            if (r < 0.17 && Math.abs(y) < 0.74) continue;
+            const tail = 0.001 + 0.002 * z + motion * z * z * v * (0.008 * hit + 0.115 * drop);
+            const X = w * x,
+              Y = h * y;
+            c.globalAlpha =
+              Math.min(1, z * 3, (1 - z) * 6) * (0.14 + 0.37 * l + 0.22 * high + 0.2 * power);
+            c.lineWidth = k * (0.42 + 1.65 * z * l);
+            c.beginPath();
+            c.moveTo(X * r, Y * r);
+            c.lineTo(X * (r + tail), Y * (r + tail));
+            c.stroke();
+          }
+        }
+        c.restore();
+        const gw = Math.max(1, w >> 3),
+          gh = Math.max(1, h >> 3);
+        if (glow.width !== gw || glow.height !== gh) {
+          glow.width = gw;
+          glow.height = gh;
+        }
+        g.clearRect(0, 0, gw, gh);
+        g.drawImage(cv, 0, 0, gw, gh);
+        c.save();
+        c.setTransform(1, 0, 0, 1, 0, 0);
+        c.globalCompositeOperation = "lighter";
+        c.globalAlpha = Math.min(0.98, 0.61 + 0.23 * power + 0.26 * impact);
+        c.drawImage(glow, 0, 0, w, h);
+        c.restore();
+      };
+    }
+
+    palette("#59ceff", "#9b56ff");
+    const draw = makeWaves(cv),
+      caption = q(".caption"),
+      signal = q(".signal"),
+      hero = q(".hero"),
+      tail = q(".tail");
+    let socket,
+      levels = {},
+      stamp = -Infinity,
+      retry = 0,
+      prev = 0,
+      oldWord,
+      oldRow,
+      seq = [];
+    let quality = 1,
+      slowFrames = 0,
+      fastFrames = 0;
+    let sizeKey = "",
+      lastDraw = -1,
+      active = false;
+    function connect() {
+      if (socket || el.hidden || performance.now() < retry) return;
+      retry = performance.now() + 3000;
+      try {
+        const ws = (socket = new WebSocket("ws://127.0.0.1:17865/"));
+        ws.onmessage = (e) => {
+          if (ws !== socket || typeof e.data !== "string" || e.data.length > 400) return;
+          try {
+            const v = JSON.parse(e.data);
+            if (
+              ["bass", "hit", "level", "drop", "high"].every(
+                (k) => Number.isFinite(v[k]) && v[k] >= 0 && v[k] <= 1,
+              )
+            ) {
+              levels = v;
+              stamp = performance.now();
+            }
+          } catch {}
+        };
+        ws.onclose = () => {
+          if (socket === ws) socket = null;
+        };
+      } catch {}
+    }
+    function disconnect() {
+      const ws = socket;
+      socket = null;
+      stamp = -Infinity;
+      ws?.close();
+    }
+    /* (The MIT License)
+
+Copyright (C) 2011-2015 by Vitaly Puzrin
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+ */
+    function timedRows(karaoke) {
+      if (!Array.isArray(karaoke)) return [];
+      const rows = [];
+      for (const l of karaoke) {
+        let cursor = Number(l.startTime),
+          slots = [];
+        if (!Number.isFinite(cursor) || cursor < 0 || !Array.isArray(l.text)) continue;
+        for (const part of l.text) {
+          const start = Number(part.startTime ?? cursor),
+            end = Number(part.endTime ?? start + Number(part.time));
+          if (!Number.isFinite(start + end) || start < 0 || end < start) {
+            slots = [];
+            break;
+          }
+          cursor = end;
+          const word = String(part.word || "").trim();
+          if (!word) continue;
+          const prev = slots.at(-1);
+          if (prev && part.joinPrev && prev.start <= start / 1000) {
+            prev.word += word;
+            prev.end = Math.max(prev.end, end / 1000);
+            continue;
+          }
+          if (prev && prev.start === start / 1000) {
+            prev.word += " " + word;
+            prev.end = Math.max(prev.end, end / 1000);
+            continue;
+          }
+          if (prev && prev.start > start / 1000) {
+            slots = [];
+            break;
+          }
+          slots.push({ word, start: start / 1000, end: end / 1000, j: slots.length });
+        }
+        if (!slots.length) continue;
+        const text = slots.map((s) => s.word).join(" ");
+        const precise = slots.length > 0 && slots.every((s) => !/\s/.test(s.word));
+        rows.push({ start: slots[0].start, end: slots.at(-1).end, text, slots: precise ? slots : null });
+      }
+      return rows.some((r) => r.slots?.length > 1) ? rows.sort((a, b) => a.start - b.start) : [];
+    }
+    function enhanced(text, duration = durationMs()) {
+      const ms = (m, s, f) => 60000 * Number(m) + 1000 * Number(s) + Number((f || "").padEnd(3, "0"));
+      const lines = [];
+      for (const raw of text.split(/\r?\n/)) {
+        const tags = [...raw.matchAll(/<(\d+):(\d{2})(?:[.:](\d{1,3}))?>/g)];
+        const first = raw.match(/^\[(\d+):(\d{2})(?:[.:](\d{1,3}))?\]/);
+        if (first && raw.slice(first[0].length, tags[0]?.index).trim())
+          tags.unshift({ ...first, index: 0 });
+        const parts = tags.map((tag, i) => ({
+          startTime: ms(tag[1], tag[2], tag[3]),
+          word: raw.slice(tag.index + tag[0].length, tags[i + 1]?.index).trim(),
+        }));
+        if (parts.length) lines.push(parts);
+      }
+      return timedRows(
+        lines.map((parts, i) => ({
+          startTime: parts[0].startTime,
+          text: parts.map((p, j) => ({
+            ...p,
+            endTime: parts[j + 1]?.startTime ?? lines[i + 1]?.[0].startTime ?? duration,
+          })),
+        })),
+      );
+    }
+    function cue(row) {
+      if (row.slots?.length) return row.slots;
+      const next = lyrics[lyrics.indexOf(row) + 1]?.start;
+      return [
+        {
+          word: row.text,
+          start: row.start,
+          end: row.end > row.start ? row.end : (next ?? durationMs() / 1000),
+          j: 0,
+          line: /\s/.test(row.text),
+        },
+      ];
+    }
+
+    let source = "",
+      priority = 0;
+    // Cross-check independent lyric timelines against Spotify's current recording.
+    // created by prism.macroworks.co.uk
+    function accept(key, rows, from, rank) {
+      if (uri !== key || !rows?.length || rank <= priority) return;
+      rows = rows
+        .filter((r) => Number.isFinite(r.start) && r.start >= 0 && typeof r.text === "string")
+        .sort((a, b) => a.start - b.start);
+      if (!rows.some((r) => r.text.trim() && r.text !== "♪")) return;
+      oldWord = undefined;
+      priority = rank;
+      lyrics = rows;
+      source = from;
+      oldRow = null;
+    }
+    const pick = document.createElement("input");
+    pick.type = "file";
+    pick.accept = ".lrc,.elrc,.txt";
+    let pickKey;
+    q(".import").onclick = () => {
+      pickKey = uri;
+      pick.value = "";
+      pick.click();
+    };
+    pick.onchange = async () => {
+      const f = pick.files[0],
+        key = pickKey;
+      if (!f || key !== uri) return;
+      try {
+        if (f.size > 512000) throw Error();
+        const raw = await f.text(),
+          rows = enhanced(raw, durationMs());
+        if (!rows.length || uri !== key) throw Error();
+        localStorage.setItem("prism-lrc:" + key, JSON.stringify(raw));
+        priority = 0;
+        accept(key, rows, "Your LRC", 5);
+      } catch {
+        q(".mode").textContent = "Choose an enhanced LRC with word tags";
+      }
+    };
+    q(".mode").onclick = () => {
+      if (priority !== 5) return;
+      localStorage.removeItem("prism-lrc:" + uri);
+      priority = 0;
+      source = "";
+      lyrics = [];
+      loaded = null;
+      library10.stage(
+        uri,
+        { title, artist: nowItem()?.metadata?.artist_name, duration: durationMs() / 1000 },
+        true,
+      );
+      data(uri);
+    };
+
+    const look = document.createElement("button");
+    look.className = "look";
+    q("footer").append(look);
+    // Use the audio clock to cut scenes. Never modify a lyric timestamp.
+    function makeArena(cv) {
+      const c = cv.getContext("2d"),
+        { sin, cos, PI, pow } = Math,
+        tau = PI * 2;
+      const history = Array.from({ length: 128 }, () => [0, 0, 0]);
+      let head = 0,
+        travel = 0,
+        stamp = -1,
+        beat = -1,
+        phase = 0,
+        prior = "",
+        track = "",
+        prev = 0;
+      const sample = (i) => history[(head - (i & 127) + 128) & 127];
+      return function arena({ name, t, dt, bass, hit, high, level, impact, a, b, soft, key }) {
+        const w = cv.width,
+          h = cv.height;
+        if (key !== track || t < stamp - 0.1 || t - stamp > 0.6) {
+          for (const row of history) row.fill(0);
+          stamp = beat = -1;
+          track = key;
+          travel = phase = 0;
+        }
+        if (t - stamp >= 0.022) {
+          head = (head + 1) & 127;
+          history[head] = [bass, level, high];
+          stamp = t;
+        }
+        const punch = soft ? 0 : hit,
+          burst = soft ? 0 : impact;
+        if (punch > 0.42 && prev < 0.42 && t - beat > 0.19) beat = t;
+        prev = punch;
+        const age = t - beat;
+        travel += dt * (soft ? 0.075 : 0.17 + 0.21 * bass + 0.36 * punch + 1.14 * burst);
+        phase += dt * (soft ? 0.17 : 0.38 + 0.52 * level + 0.38 * high + burst);
+        if (!["corona", "canyon", "loom", "prism", "eclipse", "supernova"].includes(name)) return false;
+        c.clearRect(0, 0, w, h);
+        c.save();
+        c.translate(w / 2, h / 2);
+        c.scale(h, h);
+        const half = w / (2 * h),
+          u = phase,
+          energy = soft ? 0.18 : bass;
+        const A = "rgb(" + a + ")",
+          B = "rgb(" + b + ")";
+        const grad = c.createLinearGradient(-0.68, -0.2, 0.68, 0.25);
+        grad.addColorStop(0, A);
+        grad.addColorStop(0.47, "#f3fbff");
+        grad.addColorStop(1, B);
+        const stroke = (color, alpha, width) => {
+          c.globalAlpha = Math.max(0, Math.min(1, alpha));
+          c.strokeStyle = color;
+          c.lineWidth = width;
+          c.stroke();
+        };
+        c.lineJoin = "round";
+        c.globalCompositeOperation = "lighter";
+        if (name === "corona" || name === "supernova") {
+          // Perspective fly-through of rippling speaker cones. Each ring reads an older slice of the signal.
+          const nova = name === "supernova";
+          for (let i = 0; i < 23; i++) {
+            const z = (travel + i / 23) % 1,
+              R = (0.11 / (1.16 - z)) * (1 + 0.23 * energy + 0.55 * burst);
+            const [lo, mid, hi] = sample(Math.floor((1 - z) * 56));
+            c.beginPath();
+            for (let j = 0; j <= 144; j++) {
+              const p = (tau * j) / 144,
+                theta = p + z * 1.55 + u;
+              const r =
+                R *
+                (1 +
+                  (0.04 + 0.1 * lo) * sin(6 * theta - 4 * u) +
+                  0.07 * hi * cos(23 * p + u) +
+                  0.08 * mid * sin(3 * p - u));
+              c.lineTo(
+                r * cos(p) * (1.26 + 0.22 * cos(u)),
+                r * sin(p) + 0.08 * (1 - z) * cos(u * 2 + z * 5),
+              );
+            }
+            c.closePath();
+            stroke(
+              i % 4 ? (i % 2 ? A : B) : grad,
+              Math.sin(PI * z) * (0.22 + mid * 0.56),
+              0.00065 + z * z * 0.0023,
+            );
+          }
+          for (let j = 0; j < 220; j++) {
+            const p = j * 2.39996 + u * 0.12,
+              z = (travel * (nova ? 1.7 : 0.85) + j * 0.613) % 1;
+            const r = 0.16 + z * z,
+              len = (0.006 + high * 0.045 + burst * 0.33) * z;
+            c.beginPath();
+            c.moveTo(r * cos(p), r * sin(p));
+            c.lineTo((r + len) * cos(p), (r + len) * sin(p));
+            stroke(j % 3 ? A : "#fff", z * (0.4 + high), 0.0008 + burst * 0.002);
+          }
+        } else if (name === "canyon") {
+          // Mirror walls of extruded bars with a trail of past kicks.
+          c.rotate(0.085 * sin(u) + 0.07 * punch);
+          for (let i = 79; i >= 0; i--) {
+            const z = i + 1 - (travel % 1),
+              x = 1.55 / (z * 0.21 + 1.23),
+              dx = x * x * 0.14;
+            const [lo, mid, hi] = sample(i);
+            for (const side of [-1, 1]) {
+              const y = x * (0.14 + 0.74 * lo + mid * 0.28) + 0.016,
+                face = side * x;
+              c.fillStyle = side < 0 ? A : B;
+              c.globalAlpha = 0.12 + 0.25 * mid;
+              c.fillRect(face, -y, side * dx, 2 * y);
+              c.beginPath();
+              c.moveTo(face, -y);
+              c.lineTo(face, y);
+              c.lineTo(face + side * dx, y * 0.89);
+              c.moveTo(face, -y);
+              c.lineTo(face + side * dx, -y * 0.89);
+              stroke(side < 0 ? A : B, 0.25 + hi * 0.68, 0.0016);
+              for (const sign of [-1, 1]) {
+                c.beginPath();
+                c.moveTo(face, sign * y);
+                c.lineTo(face, sign * (y + 0.022 + hi * x * 0.5));
+                stroke("#fff", 0.25 + hi, 0.0025);
+              }
+            }
+          }
+        } else if (name === "loom") {
+          for (let i = 0; i < 44; i++) {
+            const f = i / 43,
+              [lo, mid, hi] = sample(i * 2);
+            c.beginPath();
+            for (let j = 0; j <= 132; j++) {
+              const x = (j / 66 - 1) * half,
+                p = 6 * x - 3 * u + f * 4;
+              const y =
+                (0.19 + lo * 0.19) * sin(p) +
+                (0.08 + 0.15 * hi) * cos(p * 1.7 + u) +
+                0.08 * sin(x * 14 + f * 7 + u) +
+                0.19 * (f - 0.5);
+              c.lineTo(x, y);
+            }
+            stroke(i % 7 ? (i < 22 ? A : B) : grad, 0.16 + 0.34 * mid, i % 7 ? 0.001 : 0.0026);
+          }
+        } else if (name === "prism") {
+          // Counter-rotating 3D octahedra projected into a mirrored gallery.
+          for (let i = 0; i < 14; i++) {
+            const z = (i / 14 + travel * 0.35) % 1,
+              r = 0.065 + 0.19 * z + 0.055 * energy,
+              angle = u + i * 1.7;
+            const x = (0.27 + z * 0.77) * (i % 2 ? 1 : -1),
+              y = 0.32 * sin(i * 2.22 + u);
+            const pts = [];
+            for (let j = 0; j < 6; j++) {
+              const p = (j * PI) / 2 + angle,
+                X = j < 4 ? cos(p) : 0,
+                Y = j < 4 ? 0 : j === 4 ? 1.34 : -1.34,
+                Z = j < 4 ? sin(p) : 0;
+              const scale = r / (1 + 0.29 * (Z * cos(angle) - Y * sin(angle)));
+              pts.push([x + X * scale, y + scale * (Y * cos(angle) + Z * sin(angle))]);
+            }
+            for (let j = 0; j < 4; j++)
+              for (const k of [4, 5]) {
+                c.beginPath();
+                c.moveTo(...pts[j]);
+                c.lineTo(...pts[(j + 1) % 4]);
+                c.lineTo(...pts[k]);
+                c.closePath();
+                c.fillStyle = k === 4 ? A : B;
+                c.globalAlpha = 0.025 + 0.07 * high;
+                c.fill();
+                stroke(grad, 0.55 * sin(PI * z), 0.0015 + 0.002 * punch);
+              }
+          }
+        } else {
+          // Tilted orbital disc with an opaque inner shadow.
+          c.rotate(-0.36 + 0.2 * sin(u));
+          for (let i = 0; i < 68; i++) {
+            const f = i / 68,
+              [lo, mid, hi] = sample(i),
+              radius = 0.255 + f * 0.82 + 0.057 * lo;
+            c.beginPath();
+            c.ellipse(0, 0, radius, radius * (0.21 + 0.06 * energy) + 0.013 * mid, 0, 0, tau);
+            stroke(i % 4 ? (i % 2 ? A : B) : grad, (1 - f) * (0.18 + 0.64 * hi), 0.001 + 0.0015 * hi);
+          }
+          c.globalCompositeOperation = "source-over";
+          c.globalAlpha = 1;
+          c.fillStyle = "#040510";
+          c.beginPath();
+          c.arc(0, 0, 0.254 + energy * 0.048, 0, tau);
+          c.fill();
+          stroke(grad, 0.95, 0.003 + punch * 0.009);
+          for (let i = 0; i < 12; i++) {
+            c.beginPath();
+            c.arc(0, 0, 0.264 + energy * 0.048 + i * 0.004, 0, tau);
+            stroke(i % 2 ? A : B, 0.36 / (1 + i * 0.4), 0.006);
+          }
+        }
+        if (age >= 0 && age < 0.58 && !soft) {
+          c.beginPath();
+          c.arc(0, 0, 0.15 + age * (1.36 + burst), 0, tau);
+          stroke(grad, 0.56 * (1 - age / 0.58), 0.0018 + 0.006 * burst);
+        }
+        c.restore();
+        return true;
+      };
+    }
+
+    function makeDepth(cv) {
+      const c = cv.getContext("2d"),
+        { sin, cos, PI } = Math,
+        tau = 2 * PI;
+      let phase = 0,
+        distance = 0,
+        surge = 0,
+        pulse = 0,
+        last = 0,
+        key = "",
+        age = 10;
+      const samples = new Float32Array(96);
+      let head = 0;
+      function path(color, alpha, width) {
+        c.strokeStyle = color;
+        c.globalAlpha = Math.min(1, Math.max(0, alpha));
+        c.lineWidth = width;
+        c.stroke();
+      }
+      return function depth({ name, uri, dt, hit, bass, high, level, impact, a, b, soft }) {
+        if (key !== uri) {
+          key = uri;
+          age = 0;
+          samples.fill(0);
+          pulse = surge = 0;
+          distance = 0;
+        }
+        age += dt;
+        const w = cv.width,
+          h = cv.height,
+          half = w / (2 * h),
+          k = soft ? 0.12 : 1,
+          low = h < 700;
+        pulse = Math.max(pulse * Math.exp(-dt * 9), k * hit);
+        surge = Math.max(surge * Math.exp(-dt * 3.2), k * impact);
+        const sub = k * bass,
+          air = k * high;
+        phase += dt * (soft ? 0.15 : 0.6 + 0.65 * level + 0.8 * pulse + 1.6 * surge);
+        distance =
+          (distance + dt * (soft ? 0.04 : 0.175 + 0.22 * sub + 0.35 * pulse + 0.84 * surge)) % 1000;
+        last += dt;
+        if (last >= 0.02) {
+          head = (head + 1) % 96;
+          samples[head] = sub * 0.72 + air * 0.28;
+          last = 0;
+        }
+        const u = phase,
+          travel = distance,
+          entry = soft ? 0 : Math.exp(-age * 3.6);
+        const main = name === "helix" || name === "slipstream" || name === "shatter";
+        if (!main && surge < 0.05 && pulse < 0.4 && entry < 0.08) return;
+        const A = "rgb(" + a + ")",
+          B = "rgb(" + b + ")",
+          white = "#effaff";
+        c.save();
+        try {
+          c.setTransform(h, 0, 0, h, w * 0.5, h * 0.5);
+          if (main) c.clearRect(-half, -0.5, half * 2, 1);
+          c.globalCompositeOperation = "lighter";
+          c.lineJoin = "round";
+          c.rotate(0.11 * sin(u * 0.85) + 0.24 * surge * sin(1.55 * u) + entry * 0.36);
+          const g = c.createLinearGradient(-0.57, -0.24, 0.57, 0.24);
+          g.addColorStop(0, A);
+          g.addColorStop(0.46, B);
+          g.addColorStop(0.62, white);
+          g.addColorStop(1, A);
+          if (name === "helix") {
+            // Two braided banks of strings sharing a rolling audio history.
+            const N = low ? 98 : 144,
+              lanes = low ? 12 : 19;
+            const yaw = 0.4 * sin(u * 0.63),
+              sy = sin(yaw),
+              cy = cos(yaw);
+            for (let bank = 0; bank < 2; bank++)
+              for (let j = 0; j <= lanes; j++) {
+                const v = j / lanes - 0.5;
+                c.beginPath();
+                for (let i = 0; i <= N; i++) {
+                  const f = i / N,
+                    x = (f - 0.5) * 3.9;
+                  const m = samples[(head + 96 - Math.floor(Math.abs(f - 0.5) * 176)) % 96];
+                  const angle =
+                    x * (2.85 + sub * 0.52) +
+                    u * 1.68 +
+                    bank * PI +
+                    v * 1.07 +
+                    0.3 * sin(6 * x - u) +
+                    0.38 * m;
+                  const radius =
+                    0.38 +
+                    0.16 * v +
+                    0.21 * m +
+                    0.14 * sub +
+                    0.11 * surge +
+                    0.028 * sin(19 * x + 4 * u + v * 2);
+                  const z = radius * cos(angle),
+                    y = radius * sin(angle);
+                  const scale = (1.56 + 0.25 * pulse + 0.21 * surge) / (2.3 + cy * z - sy * x);
+                  const X = (cy * x + sy * z) * scale,
+                    Y = y * scale;
+                  if (i === 0) c.moveTo(X, Y);
+                  else c.lineTo(X, Y);
+                }
+                const edge = j === 0 || j === lanes;
+                if (edge) path(bank ? B : A, 0.085, 0.026 + 0.022 * sub);
+                path(edge ? g : bank ? B : A, edge ? 0.91 : 0.18 + 0.1 * air, edge ? 0.0035 : 0.0012);
+              }
+          } else if (name === "slipstream") {
+            // A curved, banked camera path through open polygonal gates.
+            const gates = low ? 19 : 29,
+              edges = 8;
+            const point = (f, j) => {
+              const angle = (j * tau) / edges + 0.48 * u + 1.7 * f + 0.49 * sin(4 * f + u);
+              const r = (0.092 / (1.04 - f)) * (1 + 0.15 * sub + 0.24 * surge);
+              return [
+                0.27 * (1 - f) * sin(u + f * 4.3) + r * cos(angle),
+                0.15 * (1 - f) * cos(1.3 * u + f * 3) + r * sin(angle),
+              ];
+            };
+            for (let i = 0; i < gates; i++) {
+              const f = (i / gates + travel) % 1;
+              const alpha = Math.sin(PI * f) * (0.31 + 0.57 * f + 0.14 * pulse);
+              c.beginPath();
+              for (let j = 0; j <= edges; j++) {
+                const p = point(f, j);
+                if (j === 0) c.moveTo(...p);
+                else c.lineTo(...p);
+              }
+              if (i % 4 === 0) path(i % 8 ? A : B, alpha * 0.26, 0.02 * f + 0.003);
+              path(i % 4 ? (i % 2 ? A : B) : g, alpha, 0.00075 + f * f * (i % 4 ? 0.002 : 0.008));
+              c.beginPath();
+              for (let j = 0; j < edges; j++) {
+                c.moveTo(...point(f, j));
+                c.lineTo(...point(Math.min(0.999, f + 0.82 / gates), j));
+              }
+              path(i % 2 ? B : white, alpha * 0.59, 0.0009 + f * 0.001);
+            }
+          } else if (name === "shatter") {
+            // Back-to-front spinning crystal fins. Each fin has three shaded faces.
+            const count = low ? 62 : 98;
+            for (let i = 0; i < count; i++) {
+              const z = (i + ((travel * count) % 1)) / count;
+              const index = i - Math.floor(travel * count);
+              const az = index * 2.399963 + u * 0.36 + z * 1.32;
+              const radius = (0.17 + 0.075 * sin(index * 23.51) + 0.09 * sub) / (1.16 - z);
+              const x = radius * cos(az) * 1.66,
+                y = radius * sin(az);
+              const len = (0.042 + 0.1 * z * z + 0.13 * surge) * (1 + 0.36 * sin(index));
+              const spin = u * 1.8 + index * 3.1;
+              c.save();
+              c.translate(x, y);
+              c.rotate(az + 0.79 * sin(spin) + 0.3);
+              const face = 0.026 * (0.25 + z),
+                m = face * sin(spin);
+              c.beginPath();
+              c.moveTo(-len * 0.67, 0);
+              c.lineTo(0, -face);
+              c.lineTo(len, 0);
+              c.lineTo(0, face);
+              c.closePath();
+              c.globalAlpha = z * 0.47;
+              c.fillStyle = index % 2 ? A : B;
+              c.fill();
+              path(index % 2 ? B : A, 0.15 + 0.69 * z, 0.0016);
+              c.beginPath();
+              c.moveTo(-len * 0.67, 0);
+              c.lineTo(0, m);
+              c.lineTo(len, 0);
+              c.lineTo(0, -face);
+              c.closePath();
+              c.globalAlpha = z * (0.12 + 0.48 * Math.max(0, cos(spin)));
+              c.fillStyle = white;
+              c.fill();
+              c.restore();
+            }
+          }
+          // A continuous burst of perspective trails, not a full-frame flash.
+          const force = Math.max(surge, pulse * 0.45, entry);
+          if (force > 0.045 || main) {
+            for (let bank = 0; bank < 3; bank++) {
+              c.beginPath();
+              for (let i = bank; i < (low ? 96 : 174); i += 3) {
+                const f = (i * 0.618034 + travel * (1 + 0.05 * bank)) % 1;
+                const theta = i * 4.293 + u * 0.11;
+                const r = 0.17 + f * f * 1.12,
+                  tail = (0.005 + 0.17 * force + 0.026 * air) * f * f;
+                const x = cos(theta),
+                  y = sin(theta);
+                c.moveTo(x * r, y * r);
+                c.lineTo(x * (r + tail), y * (r + tail));
+              }
+              path(
+                [A, B, white][bank],
+                (0.21 + 0.69 * force) * (bank === 2 ? 0.54 : 1),
+                0.001 + 0.0015 * force,
+              );
+            }
+          }
+          if (surge > 0.16 || entry > 0.12) {
+            for (let i = 0; i < 3; i++) {
+              const r = 0.18 + (1 - Math.max(entry, surge)) * 0.86 + i * 0.026;
+              c.beginPath();
+              c.ellipse(0, 0, r, r * (0.62 + 0.22 * sin(u)), u * 0.46, 0, tau);
+              path(i === 1 ? white : g, 0.55 * Math.max(entry, surge), i === 1 ? 0.001 : 0.004);
+            }
+          }
+        } finally {
+          c.restore();
+        }
+      };
+    }
+
+    const depth = makeDepth(cv);
+    const arena = makeArena(cv);
+    function makeDirector() {
+      const order = [
+        "slipstream",
+        "corona",
+        "sleeve",
+        "helix",
+        "canyon",
+        "parallax",
+        "shatter",
+        "loom",
+        "poster",
+        "prism",
+        "flight",
+        "eclipse",
+        "fold",
+        "echo",
+        "orbit",
+      ];
+      let key,
+        lastT = -1,
+        lastBass = 0,
+        lastHit = 0,
+        lastDrop = 0,
+        lastAttack = -10,
+        lastGrid = -1,
+        lastCut = 0,
+        peak = -20;
+      let count = 0,
+        index = 0,
+        scene = order[0],
+        baseline = 0,
+        quiet = 0,
+        priorLine,
+        armed = false;
+      return function step({ uri, t, dt, bass, hit, drop, level, grid, playing, soft, row, live }) {
+        if (key !== uri || t < lastT - 0.06 || t - lastT > 0.65) {
+          key = uri;
+          lastCut = t;
+          peak = -20;
+          lastAttack = -10;
+          lastGrid = -1;
+          count = index = 0;
+          lastHit = lastDrop = lastBass = quiet = baseline = 0;
+          index = (Array.from(uri || "").reduce((v, x) => (v * 31 + x.charCodeAt(0)) >>> 0, 0) % 3) * 3;
+          scene = order[index];
+          priorLine = row;
+          armed = false;
+        }
+        lastT = t;
+        if (!playing) return { scene, impact: 0, punch: 0 };
+        const elapsed = t - lastCut;
+        const rising = hit > 0.25 && hit > lastHit + 0.09;
+        const thump = bass > 0.28 && bass > lastBass + 0.095 && bass > baseline * 1.32;
+        const marker = grid != null && grid !== lastGrid && t - grid < 0.1;
+        if (grid != null) lastGrid = grid;
+        const attack = t - lastAttack > 0.245 && (rising || thump || marker);
+        const fresh = row !== priorLine && !!row;
+        if (attack) {
+          lastAttack = t;
+          count++;
+        }
+        if (bass < 0.22) quiet += dt;
+        else if (bass > 0.36) {
+          if (quiet > 0.48) armed = true;
+          quiet = 0;
+        }
+        const surge = live && bass > 0.52 && bass > baseline * 1.5 + 0.08 && (armed || hit > 0.66);
+        const burst = t - peak > 5.2 && ((drop > 0.38 && drop > lastDrop + 0.08) || surge);
+        if (bass > 0.52 || quiet > 0.25) armed = false;
+        baseline += (bass - baseline) * (1 - Math.exp(-dt / 0.92));
+        lastBass = bass;
+        lastHit = hit;
+        lastDrop = drop;
+        priorLine = row;
+        if (burst) peak = t;
+        const age = t - peak;
+        const impact = soft ? 0 : Math.max(drop * 0.6, Math.exp(-age / 0.86));
+        if (!soft && burst) {
+          scene = "supernova";
+          count = 0;
+          lastCut = t;
+        } else if (
+          scene === "supernova" &&
+          (soft || (elapsed > 1.8 && (attack || fresh)) || elapsed > 3.7)
+        ) {
+          scene = "orbit";
+          lastCut = t;
+          count = 0;
+        } else if (
+          scene !== "supernova" &&
+          ((attack &&
+            elapsed > (soft ? 5 : 1.65) &&
+            (count >= (soft ? 8 : 4) || fresh || elapsed > 3.8)) ||
+            (fresh && elapsed > (soft ? 7 : 4.5) && t - lastAttack > 1.3))
+        ) {
+          do {
+            index = (index + 1) % order.length;
+          } while (order[index] === scene);
+          scene = order[index];
+          lastCut = t;
+          count = 0;
+        }
+        return {
+          scene,
+          impact,
+          punch: soft ? 0 : Math.max(hit, 0.66 * Math.exp(-(t - lastAttack) * 10)),
+        };
+      };
+    }
+    const director = makeDirector(),
+      views = [
+        "Auto",
+        "Helix",
+        "Slipstream",
+        "Shatter",
+        "Corona",
+        "Canyon",
+        "Loom",
+        "Prism",
+        "Eclipse",
+        "Waves",
+        "Sleeve",
+        "Orbit",
+        "Poster",
+        "Fold",
+        "Echo",
+        "Parallax",
+      ];
+    let view = views.includes(localStorage.getItem("prism5-view"))
+      ? localStorage.getItem("prism5-view")
+      : "Auto";
+    let sceneName = "",
+      transition = 0;
+    // created by prism.macroworks.co.uk
+    // Perspective light trails. Keep the centre open for the current word.
+    function festival(g, W, H, t, k, drop, bass, winter, name) {
+      const { cos, sin, PI } = Math,
+        T = 2 * PI;
+      const palette = winter
+        ? ["#f83e56", "#ffe493", "#38dba1", "#c3faff"]
+        : ["#ffbd4d", "#e596ff", "#48ceff", "#fff3c5"];
+      const burst = name === "supernova",
+        drive = Math.min(1, k * 0.6 + drop * 0.9);
+      const phase = t * 0.63,
+        bank = sin(t * 0.51) * 0.19 + drive * 0.09;
+      g.translate(W / 2 + sin(t * 0.7) * W * 0.047, H * 0.48 + cos(t * 0.6) * 34);
+      g.rotate(bank);
+      g.globalCompositeOperation = "lighter";
+      g.lineJoin = "round";
+      const focal = (450 + drive * 70) * (1 + bass * 0.05);
+      function project(x, y, z) {
+        const f = focal / Math.max(0.24, z);
+        return [x * f, y * f, f];
+      }
+      function ornament(x, y, r, i) {
+        g.save();
+        g.translate(x, y);
+        g.rotate(t + i);
+        g.fillStyle = palette[i % 4];
+        if (winter && i % 3 === 0) {
+          g.beginPath();
+          g.arc(0, 0, r, 0, T);
+          g.fill();
+          g.fillStyle = "#ffffffbf";
+          g.beginPath();
+          g.arc(-r * 0.3, -r * 0.36, r * 0.22, 0, T);
+          g.fill();
+          g.fillRect(-r * 0.25, -1.2 * r, r * 0.5, r * 0.3);
+        } else if (winter || i % 3 === 1) {
+          g.beginPath();
+          for (let j = 0; j < 10; j++) {
+            const a = (T * j) / 10,
+              l = r * (j % 2 ? 0.42 : 1);
+            g.lineTo(l * cos(a), l * sin(a));
+          }
+          g.closePath();
+          g.fill();
+        } else {
+          g.scale(cos(t * 2 + i), 1);
+          g.fillRect(-r * 0.4, -r, r * 0.8, 2 * r);
+        }
+        g.restore();
+      }
+      const gates = ["echo", "prism", "poster", "eclipse"].includes(name);
+      for (let i = 0; i < (gates ? 13 : 8); i++) {
+        const v = (T * i) / 8,
+          side = i % 2 ? 1 : -1,
+          depth = 1 - ((i / 13 + t * 0.17) % 1);
+        let last;
+        g.beginPath();
+        for (let j = 0; j <= 64; j++) {
+          const u = j / 64,
+            a = u * T,
+            b = v + phase + u * 5,
+            s = 1 + drive * 0.14 * sin(3 * a + t * 4);
+          let x,
+            y,
+            z = 0.38 + u * 4;
+          switch (name) {
+            case "helix":
+              x = cos(b) * s;
+              y = sin(b) * s;
+              break;
+            case "slipstream":
+              x = side * (0.82 + sin(b) * 0.24);
+              y = (i - 3.5) * 0.26 + sin(u * 3 + t) * 0.32;
+              break;
+            case "shatter":
+              x = cos(v + phase) * (1 + sin(j * 1.9 + i) * 0.16);
+              y = sin(v + phase) * (1 + cos(j * 1.8) * 0.18);
+              break;
+            case "corona":
+              x = cos(a) * s;
+              y = sin(a) * s;
+              z = 1.15 + 0.41 * sin(a * 6 + v + t * 2);
+              break;
+            case "canyon":
+              x = side * (1 + i * 0.05 + sin(3 * u + t) * 0.44);
+              y = 0.68 - i * 0.2 + cos(a * 4 + t) * bass * 0.16;
+              break;
+            case "loom":
+              x = (u - 0.5) * 4;
+              y = side * (0.58 + 0.17 * sin(b * 2));
+              z = 1 + 0.48 * cos(b);
+              break;
+            case "prism":
+            case "poster":
+            case "echo":
+            case "eclipse": {
+              const n = { prism: 3, poster: 4, echo: 8, eclipse: 64 }[name],
+                p = u * n,
+                h = Math.floor(p),
+                f = p - h;
+              const r = phase * (name === "poster" ? 0.12 : 1) + depth * 1.8 + (T * h) / n;
+              x = cos(r) * (1 - f) + cos(r + T / n) * f;
+              y = sin(r) * (1 - f) + sin(r + T / n) * f;
+              z = 0.33 + depth * 2.3 + (name === "eclipse" ? 0.23 * sin(a + phase) : 0);
+              break;
+            }
+            case "sleeve":
+              x = cos(a);
+              y = sin(a) * cos(v + phase);
+              z = 1.3 + 0.6 * sin(a) * sin(v + phase);
+              break;
+            case "orbit":
+              x = 1.42 * cos(a);
+              y = sin(a) * 0.38 + side * 0.26;
+              z = 1.22 + 0.74 * sin(a) + 0.14 * cos(v + t);
+              break;
+            case "fold":
+              x = (u - 0.5) * 4;
+              y = side * (0.45 + Math.abs(sin(b)) * 0.4);
+              z = 1 + 0.5 * cos(a + v);
+              break;
+            case "parallax":
+              x = side * (0.9 + sin(a + t) * 0.15);
+              y = (u - 0.5) * 3;
+              z = 0.7 + (i % 4) * 0.38;
+              break;
+            case "supernova":
+              x = cos(v + t) * s;
+              y = sin(v + t) * s;
+              z = 0.22 + u * 2.6;
+              break;
+            default:
+              x = (i - 3.5) * 0.43;
+              y = 0.65 + sin(b) * 0.19;
+              break;
+          }
+          last = project(x, y, z);
+          g.lineTo(last[0], last[1]);
+        }
+        g.strokeStyle = palette[i % 4];
+        g.globalAlpha = (gates ? 1 - depth : 0.75) * (0.26 + drive * 0.35);
+        g.lineWidth = 1.5 + drive * 3;
+        g.stroke();
+        g.globalAlpha *= 0.2;
+        g.lineWidth = 9 + drive * 10;
+        g.stroke();
+      }
+      for (let i = 0; i < (burst ? 220 : 110); i++) {
+        const z = 0.32 + ((((i * 0.618 - t * (burst ? 0.81 : 0.27)) % 1) + 1) % 1) * 3.3;
+        const a = i * 2.4 + phase * (name === "orbit" ? 1 : 0.24) + z * (name === "helix" ? 2 : 0.16);
+        const radius = (0.72 + (i % 13) * 0.09) * (1 + drive * 0.22);
+        const [x, y, f] = project(radius * cos(a), radius * sin(a), z);
+        if (Math.abs(x) > W * 0.61 || Math.abs(y) > H * 0.7) continue;
+        g.globalAlpha = Math.min(0.95, (3.62 - z) * 0.35) * Math.min(1, Math.hypot(x, y) / 330);
+        if (burst || name === "slipstream") {
+          g.strokeStyle = palette[i % 4];
+          g.lineWidth = 2;
+          g.beginPath();
+          g.moveTo(x, y);
+          g.lineTo(x * 1.24, y * 1.24);
+          g.stroke();
+        }
+        ornament(x, y, Math.min(34, f * (0.013 + (i % 4) * 0.005)), i);
+      }
+    }
+
+    function seasons(canvas) {
+      const c = canvas.getContext("2d"),
+        { sin, cos, PI } = Math,
+        T = 2 * PI;
+      let time = 0,
+        seed = 372,
+        mode = "",
+        key = "",
+        bursts = [],
+        last = -10,
+        beat = -2,
+        energy = 0,
+        wind = 0,
+        sequence = 0;
+      const rand = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
+      const stars = Array.from({ length: 350 }, () => [rand(), rand(), rand(), rand() * T]);
+      const flakes = Array.from({ length: 380 }, () => [rand(), rand(), rand(), rand() * T]);
+      const gold = "#ffda82",
+        snow = "#fff9ed",
+        dark = "#081d38";
+      let sky = document.createElement("canvas"),
+        g = sky.getContext("2d"),
+        W,
+        H = 900;
+      function rect(x, y, w, h, col) {
+        g.fillStyle = col;
+        g.fillRect(x, y, w, h);
+      }
+      function dot(x, y, r, col) {
+        g.fillStyle = col;
+        g.beginPath();
+        g.arc(x, y, r, 0, T);
+        g.fill();
+      }
+      function line(x, y, u, v, col, l = 1) {
+        g.strokeStyle = col;
+        g.lineWidth = l;
+        g.beginPath();
+        g.moveTo(x, y);
+        g.lineTo(u, v);
+        g.stroke();
+      }
+      function poly(col, ...v) {
+        g.fillStyle = col;
+        g.beginPath();
+        g.moveTo(v[0], v[1]);
+        for (let i = 2; i < v.length; i += 2) g.lineTo(v[i], v[i + 1]);
+        g.closePath();
+        g.fill();
+      }
+      function glow(x, y, r, col) {
+        const f = g.createRadialGradient(x, y, 0, x, y, r);
+        f.addColorStop(0, col);
+        f.addColorStop(1, col.slice(0, 7) + "00");
+        dot(x, y, r, f);
+      }
+      function twinkle(x, y, r, col) {
+        poly(
+          col,
+          x,
+          y - r,
+          x + r * 0.15,
+          y - r * 0.15,
+          x + r * 0.76,
+          y,
+          x + r * 0.15,
+          y + r * 0.15,
+          x,
+          y + r,
+          x - r * 0.15,
+          y + r * 0.15,
+          x - r * 0.76,
+          y,
+          x - r * 0.15,
+          y - r * 0.15,
+        );
+      }
+      function tree(x, y, r, lit) {
+        g.save();
+        g.translate(x, y);
+        g.scale(r, r);
+        rect(-4, -26, 8, 26, "#122134");
+        for (let j = 0; j < 5; j++) {
+          const w = 27 - j * 4.2,
+            h = -7 - j * 16;
+          poly(
+            j % 2 ? "#093947" : "#125058",
+            -w,
+            h,
+            0,
+            h - 40,
+            w,
+            h,
+            w * 0.24,
+            h - 3,
+            0,
+            h + 3,
+            -w * 0.33,
+            h - 3,
+          );
+          poly(
+            j % 2 ? "#a3cee2" : "#d3edff",
+            -w,
+            h,
+            0,
+            h - 40,
+            w * 0.6,
+            h - 16,
+            1,
+            h - 25,
+            -w * 0.19,
+            h - 17,
+            -w * 0.38,
+            h - 19,
+          );
+          if (lit)
+            for (let i = -2; i < 3; i++) {
+              let X = w * i * 0.35,
+                Y = h - 4 - i * i;
+              dot(X, Y, 1.5, [gold, "#ff5964", "#7bffdc"][(i + 2 + j) % 3]);
+            }
+        }
+        if (lit) {
+          glow(0, -108, 17, "#ffb539aa");
+          twinkle(0, -108, 9, gold);
+        }
+        g.restore();
+      }
+      function backdrop(w, h, xmas) {
+        sky.width = w;
+        sky.height = h;
+        g = sky.getContext("2d");
+        g.scale(h / H, h / H);
+        seed = 365;
+        const grad = g.createLinearGradient(0, 0, 0, H);
+        const colors = xmas
+          ? ["#031332", "#0a3b59", "#33788a", "#95bfce"]
+          : ["#04051b", "#180f37", "#47274d", "#070b27"];
+        colors.forEach((v, i) => grad.addColorStop([0, 0.44, 0.78, 1][i], v));
+        rect(0, 0, W, H, grad);
+        for (const [x, y, z] of stars) dot(x * W, y * H * 0.85, 0.45 + z, "#ecf5ffaa");
+        if (xmas) {
+          const mx = 0.76 * W;
+          glow(mx, 202, 202, "#ffe6a557");
+          glow(mx, 202, 105, "#fff6c97a");
+          dot(mx, 202, 64, "#fff3cb");
+          for (let k = 0; k < 3; k++) {
+            for (let j = -130; j < W + 160; j += 144) {
+              const top = 538 + k * 50 + rand() * 65;
+              poly(["#2b506f", "#22435e", "#173c53"][k], j - 190, 790, j, top, j + 168, 790);
+              poly(
+                "#a2ccde80",
+                j - 79,
+                top + (790 - top) * 0.42,
+                j,
+                top,
+                j + 52,
+                top + (790 - top) * 0.32,
+                j + 13,
+                top + 27,
+                j - 3,
+                top + 44,
+                j - 18,
+                top + 38,
+              );
+            }
+          }
+          rect(0, 712, W, 188, "#c8e7f5");
+          for (let j = 0; j < W + 80; j += 19) tree(j, 739 + rand() * 16, 0.36 + rand() * 0.66, false);
+          for (let j = 35; j < W + 70; j += 82 + rand() * 65) {
+            const y = 741 + rand() * 47,
+              roof = y - 47 - rand() * 25;
+            rect(j - 32, roof, 64, y - roof, "#553139");
+            rect(j + 13, roof - 35, 9, 32, "#532633");
+            poly("#a83234", j - 43, roof + 4, j, roof - 36, j + 43, roof + 4);
+            poly(
+              "#fffcf2",
+              j - 46,
+              roof + 5,
+              j,
+              roof - 43,
+              j + 46,
+              roof + 5,
+              j + 32,
+              roof,
+              j,
+              roof - 32,
+              j - 38,
+              roof + 5,
+            );
+            for (const dx of [-17, 14]) {
+              rect(j + dx - 7, roof + 15, 14, 17, gold);
+              glow(j + dx, roof + 24, 29, "#ffb64275");
+              line(j + dx, roof + 15, j + dx, roof + 32, dark);
+              line(j + dx - 7, roof + 23, j + dx + 7, roof + 23, dark);
+            }
+          }
+          for (let i = 0; i < 3; i++)
+            for (let j = 0; j < W; j += 3)
+              rect(
+                j,
+                767 + 35 * i + 16 * sin(j * 0.008 + i * 3),
+                4.5,
+                180,
+                ["#f6fdff", "#b9daef", "#6899bb"][i],
+              );
+          for (let i = 0; i < 4; i++)
+            for (const d of [1, -1])
+              tree((d === 1 ? 0 : W) + d * (i * 51 + 10), 851 + i * 14, 3.25 - i * 0.59, true);
+        } else {
+          glow(W * 0.5, 685, 490, "#f69e503f");
+          for (let j = 0; j < 3; j++)
+            for (let x = 0; x < W;) {
+              const w = 20 + rand() * 51,
+                y = 665 + j * 55 - rand() * 148 - (Math.abs(x / W - 0.5) > 0.32 ? rand() * 112 : 0),
+                col = ["#292444", "#171633", "#090d24"][j];
+              rect(x, y, w, 822 - y, col);
+              if (rand() > 0.4) {
+                rect(x + 0.18 * w, y - 16, 0.64 * w, 18, col);
+                line(x + w * 0.5, y - 43, x + w * 0.5, y, col, 3);
+                dot(x + w * 0.5, y - 42, 2, "#f6817a");
+              }
+              for (let yy = y + 7; yy < 801; yy += 10)
+                for (let xx = x + 4; xx < x + w - 5; xx += 8)
+                  if (rand() > 0.55) rect(xx, yy, 3, 5, rand() > 0.5 ? "#ffcf788e" : "#bbddff73");
+              x += w + 2;
+            }
+          rect(0, 804, W, 96, "#060820");
+          for (let j = 0; j < 1800; j++)
+            rect(
+              rand() * W,
+              805 + rand() * 94,
+              rand() * 26,
+              1.3,
+              rand() > 0.4 ? "#dc9c543d" : "#8597ff47",
+            );
+        }
+        glow(W / 2, 443, W * 0.39, "#040519cc");
+      }
+      function sleigh(x, y, u) {
+        g.save();
+        g.translate(x, y);
+        g.scale(Math.min(1.24, W / 1200), Math.min(1.24, W / 1200));
+        g.rotate(0.055 * cos(u));
+        for (let i = 0; i < 39; i++)
+          dot(-60 - i * 5, 15 + sin(i * 0.4 + u * 4) * i * 0.47, 1.8 - i * 0.035, "#ffe7a5bb");
+        for (const [dx, dy, col] of [
+          [-49, -20, "#068168"],
+          [-31, -32, "#b93239"],
+          [-17, -24, "#608544"],
+        ]) {
+          rect(dx, dy, 22, 26, col);
+          rect(dx + 8, dy, 4, 26, gold);
+          rect(dx, dy + 5, 22, 3, gold);
+        }
+        dot(13, -12, 18, "#b8112e");
+        dot(16, -34, 11, "#ffd0a4");
+        dot(21, -27, 10, snow);
+        poly("#e52533", 2, -40, 12, -54, 27, -40, -6, -43);
+        dot(-7, -43, 4, snow);
+        line(5, -41, 26, -41, snow, 5);
+        poly("#d61633", -63, -19, -44, -5, 34, -5, 54, -17, 43, 12, -48, 12);
+        line(-53, 5, 43, 5, gold, 3);
+        line(-32, 11, -35, 20, gold, 3);
+        line(23, 11, 19, 20, gold, 3);
+        g.strokeStyle = gold;
+        g.lineWidth = 3;
+        g.beginPath();
+        g.moveTo(-60, 20);
+        g.lineTo(44, 20);
+        g.quadraticCurveTo(66, 19, 59, 4);
+        g.stroke();
+        let px = 30,
+          py = -17;
+        for (let i = 0; i < 3; i++) {
+          const X = 97 + i * 77,
+            Y = -9 - 11 * i + 6 * sin(u * 6 + i);
+          g.beginPath();
+          g.moveTo(px, py);
+          g.quadraticCurveTo(X - 32, Y + 10, X + 13, Y - 6);
+          g.strokeStyle = "#f4cc80";
+          g.lineWidth = 1.3;
+          g.stroke();
+          const fur = "#9c522d",
+            darkFur = "#613225";
+          for (const side of [-1, 1])
+            for (const leg of [-1, 1]) {
+              const f = side * sin(u * 7 + i) * 12,
+                l = X + leg * 12;
+              line(l, Y, l + leg * 7 + f * 0.7, Y + 12, side > 0 ? fur : darkFur, 4);
+              line(l + leg * 7 + f * 0.7, Y + 12, l + leg * 14 + f, Y + 19, side > 0 ? fur : darkFur, 3);
+            }
+          g.fillStyle = fur;
+          g.beginPath();
+          g.ellipse(X, Y, 20, 9, -0.1, 0, T);
+          g.fill();
+          line(X + 10, Y, X + 20, Y - 17, fur, 11);
+          dot(X + 22, Y - 18, 8, fur);
+          dot(X + 29, Y - 16, 5, fur);
+          line(X + 11, Y - 10, X + 19, Y - 4, "#f43339", 4);
+          dot(X + 19, Y - 4, 2.7, gold);
+          dot(X + 24, Y - 20, 1.5, dark);
+          for (const d of [-1, 1]) {
+            line(X + 20, Y - 22, X + 15 + d * 8, Y - 34, "#f2b76a", 2);
+            line(X + 17 + d * 4, Y - 29, X + 18 + d * 5, Y - 38, "#f2b76a", 2);
+          }
+          if (i === 2) {
+            glow(X + 33, Y - 16, 14, "#ff2911ec");
+            dot(X + 33, Y - 16, 3, "#ff4b44");
+          }
+          px = X + 20;
+          py = Y - 6;
+        }
+        g.restore();
+      }
+      function xmas(u, k, sub) {
+        const x = ((u * 0.057 + 0.26) % 1) * (W + 680) - 360;
+        g.save();
+        g.globalCompositeOperation = "lighter";
+        for (let band = 0; band < 3; band++) {
+          const f = g.createLinearGradient(0, 40, 0, 330);
+          const tint = ["#38d9a0", "#5799ed", "#a15dff"][band];
+          f.addColorStop(0, tint + "00");
+          f.addColorStop(0.65, tint + "36");
+          f.addColorStop(1, tint + "00");
+          g.beginPath();
+          g.moveTo(0, 0);
+          for (let j = 0; j <= W + 16; j += 16)
+            g.lineTo(
+              j,
+              196 +
+                band * 36 +
+                47 * sin(j * 0.006 + u * 0.6) +
+                23 * sin(j * 0.013 + u + band * 0.7) +
+                sub * 19 * sin(j * 0.017 - u),
+            );
+          g.lineTo(W, 0);
+          g.fillStyle = f;
+          g.fill();
+        }
+        g.restore();
+        sleigh(x, 210 + sin(u * 0.8) * 35, u);
+        for (let i = 0; i <= 48; i++) {
+          const X = (W * i) / 48,
+            Y = 11 + 46 * Math.abs(sin((i * PI) / 12)),
+            col = ["#ffe78c", "#ff5260", "#64ffb5", "#ffdf95"][i % 4];
+          if (i) line(X - W / 48, 11 + 46 * Math.abs(sin(((i - 1) * PI) / 12)), X, Y, "#0a172e", 3);
+          glow(X, Y, 13 + 9 * k + 4 * cos(u * 5 + i), col + "8b");
+          dot(X, Y, 4 + 1.5 * k, col);
+        }
+        for (const [fx, fy, z, angle] of flakes) {
+          const x = (fx * W + W + 24 * sin(u + angle) + wind * (0.4 + z)) % W,
+            y = (fy * 930 + u * (23 + z * z * 87) + z * wind) % 930;
+          g.globalAlpha =
+            (y > 308 && y < 578 && Math.abs(x - W / 2) < W * 0.36 ? 0.16 : 0.75) * (0.33 + 0.67 * z);
+          if (z > 0.95 && fx > 0.5) {
+            g.save();
+            g.translate(x, y);
+            g.rotate(angle + u * 0.65);
+            const r = 6 + sub * 4;
+            for (let j = 0; j < 6; j++) {
+              g.rotate(PI / 3);
+              line(0, 0, r, 0, snow, 1.5);
+              line(r * 0.5, 0, r * 0.75, 3, snow);
+              line(r * 0.5, 0, r * 0.75, -3, snow);
+            }
+            g.restore();
+          } else dot(x, y, 0.6 + z * z * 2.65, snow);
+        }
+        g.globalAlpha = 1;
+      }
+
+      function midnight(u, k, sub, soft) {
+        g.save();
+        g.translate(W / 2, 422);
+        const radius = Math.min(307, W * 0.37) + k * 7;
+        for (let j = 0; j < 3; j++) {
+          g.strokeStyle = ["#ffd78766", "#ffe6a433", "#ffe6a460"][j];
+          g.lineWidth = j === 0 ? 2 : 1;
+          g.beginPath();
+          g.arc(0, 0, radius + 8 * j, 0, T);
+          g.stroke();
+        }
+        for (let j = 0; j < 60; j++) {
+          g.rotate(T / 60);
+          line(
+            0,
+            -radius,
+            0,
+            -radius + (j % 5 ? 8 : 19),
+            j % 5 ? "#fbe7c65c" : "#ffdf96",
+            j % 5 ? 1 : 3,
+          );
+        }
+        g.textAlign = "center";
+        g.textBaseline = "middle";
+        g.font = "bold 28px Georgia";
+        g.fillStyle = "#ffe3a1";
+        ["XII", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI"].forEach((v, i) =>
+          g.fillText(v, sin((i * T) / 12) * (radius - 43), -cos((i * T) / 12) * (radius - 43)),
+        );
+        const now = new Date(),
+          sec = now.getSeconds() + now.getMilliseconds() / 1000,
+          min = now.getMinutes() + sec / 60;
+        for (const [angle, len, width, color] of [
+          [(now.getHours() + min / 60) / 12, 0.49, 8, "#ffcb77"],
+          [min / 60, 0.73, 5, "#fff4c8"],
+          [sec / 60, 0.85, 2, "#ff688f"],
+        ]) {
+          g.save();
+          g.rotate(T * angle);
+          line(0, 12, 0, -radius * len, color, width);
+          g.restore();
+        }
+        g.restore();
+        if (!soft && ((time - last > 0.25 && k > 0.5) || time - last > 0.93)) {
+          last = time;
+          const big = sub > 0.52;
+          const colors = ["#ffbb52", "#ff6aab", "#72ecff", "#ffdf8b", "#b9a1ff"];
+          for (let n = 0; n < (big ? 3 : 1); n++) {
+            const x = (++sequence % 2 ? 0.12 + rand() * 0.17 : 0.71 + rand() * 0.17) * W,
+              y = 118 + rand() * 278;
+            bursts.push({
+              x,
+              y,
+              start: time + 0.08 * n,
+              color: colors[sequence % 5],
+              size: (86 + rand() * 95) * (big ? 1.42 : 1),
+              type: sequence % 3,
+            });
+          }
+        }
+        bursts = bursts.filter((v) => time - v.start < 2).slice(-11);
+        g.globalCompositeOperation = "lighter";
+        for (const v of bursts) {
+          const age = time - v.start;
+          if (age < 0) continue;
+          if (age < 0.23) {
+            const y = v.y + (786 - v.y) * (1 - age / 0.23) ** 2;
+            line(v.x, y, v.x + 3, y + 57, gold, 2);
+            glow(v.x, y, 16, "#ffde87aa");
+            continue;
+          }
+          const f = (age - 0.23) / 1.77;
+          glow(v.x, v.y, 125, v.color + (f < 0.12 ? "4c" : "12"));
+          for (let ring = 0; ring < 2; ring++) {
+            const scale = v.size * (ring ? 0.56 : 1),
+              count = ring ? 31 : 67;
+            g.beginPath();
+            for (let j = 0; j < count; j++) {
+              const angle = (j * T) / count + v.x,
+                dx = cos(angle) * scale,
+                dy = sin(angle) * scale * (v.type === 1 ? 0.66 : 1);
+              const at = (p) => {
+                const m = (1 - Math.exp(-5 * p)) * (v.type === 0 ? 1 : 0.85 + 0.15 * sin(j * 57));
+                return [v.x + dx * m, v.y + dy * m + 140 * p * p];
+              };
+              g.moveTo(...at(f));
+              g.lineTo(...at(Math.max(0, f - 0.051 - 0.026 * sin(j * 93))));
+            }
+            g.strokeStyle = ring ? snow : v.color;
+            g.lineWidth = 2.4 - f;
+            g.globalAlpha = (1 - f) ** 1.3;
+            g.stroke();
+          }
+          g.globalAlpha = 1;
+        }
+        g.globalCompositeOperation = "source-over";
+        for (const [fx, fy, z, a] of flakes.slice(0, 130)) {
+          const y = (fy * 980 + u * (39 + 85 * z) + wind * 0.8) % 980,
+            x = fx * W + sin(a + u) * 21;
+          g.save();
+          g.translate(x, y);
+          g.rotate(u + a);
+          g.globalAlpha = 0.24 + 0.57 * z;
+          rect(
+            0,
+            0,
+            (3 + 4 * z) * cos(a + u * 4),
+            4 + 8 * z,
+            z > 0.63 ? "#ffd381" : z > 0.34 ? "#ffe8db" : "#f48c93",
+          );
+          g.restore();
+        }
+      }
+      return function drawSeason(theme, { dt, hit, bass, impact, soft, uri, playing, name }) {
+        const w = canvas.width,
+          h = canvas.height;
+        if (!w || !h) return;
+        const xmasMode = theme === "christmas";
+        W = (w * H) / h;
+        if (mode !== theme || sky.width !== w || sky.height !== h) {
+          mode = theme;
+          backdrop(w, h, xmasMode);
+          bursts = [];
+          last = -10;
+        }
+        if (key !== uri) {
+          key = uri;
+          last = -10;
+          bursts = [];
+          energy = 0;
+        }
+        const d = playing ? dt : 0;
+        time += d * (soft ? 0.14 : 1);
+        wind += d * (soft ? 0 : 14 + 92 * bass + 115 * impact);
+        energy = Math.max(soft ? 0 : hit, energy * Math.exp(-d * 8));
+        g = c;
+        g.save();
+        try {
+          g.setTransform(1, 0, 0, 1, 0, 0);
+          g.drawImage(sky, 0, 0);
+          g.scale(h / H, h / H);
+          g.save();
+          if (!soft) festival(g, W, H, time + wind * 0.002, energy, impact, bass, xmasMode, name);
+          g.restore();
+          if (xmasMode) xmas(time, energy, soft ? 0 : bass);
+          else midnight(time, energy, soft ? 0 : impact, soft);
+          for (let i = 0; i < 45; i++) {
+            const [x, y, z, a] = stars[i];
+            twinkle(
+              x * W,
+              y * H * 0.7,
+              (2 + 3 * z) * (1 + 0.6 * sin(time * 2 + a) + energy),
+              i % 2 ? snow : gold,
+            );
+          }
+        } finally {
+          g.restore();
+        }
+      };
+    }
+
+    const dial = document.createElement("time");
+    dial.className = "prism-count";
+    el.append(dial);
+    let dialSecond = -1;
+    function clockLabel(date) {
+      const left = Math.ceil((new Date(date.getFullYear() + 1, 0, 1) - date) / 1000);
+      const pad = (n) => String(n).padStart(2, "0");
+      return (
+        [date.getHours(), date.getMinutes(), date.getSeconds()].map(pad).join(":") +
+        "   ·   " +
+        Math.floor(left / 86400) +
+        "d " +
+        [Math.floor(left / 3600) % 24, Math.floor(left / 60) % 60, left % 60].map(pad).join(":") +
+        " to " +
+        (date.getFullYear() + 1)
+      );
+    }
+    const seasonDraw = seasons(cv);
+    const themePicker = document.createElement("select");
+    themePicker.className = "prism-themes";
+    themePicker.setAttribute("aria-label", "Fullscreen theme");
+    for (const [id, label] of [
+      ["prism", "Prism"],
+      ["christmas", "Christmas"],
+      ["newyear", "New Year’s Eve"],
+    ]) {
+      const opt = document.createElement("option");
+      opt.value = id;
+      opt.textContent = label;
+      themePicker.append(opt);
+    }
+    const chooser = document.createElement("label");
+    chooser.className = "season-choice";
+    chooser.textContent = "Theme";
+    chooser.append(themePicker);
+    q("footer").insertBefore(chooser, look);
+    let theme = localStorage.getItem("prism-season14");
+    if (!["prism", "christmas", "newyear"].includes(theme)) theme = "prism";
+    function selectTheme(value) {
+      theme = themePicker.value = value;
+      el.dataset.theme = value;
+      sceneName = "";
+      sizeKey = "";
+      lastDraw = -1;
+      oldRow = null;
+      look.hidden = false;
+      layout();
+      el.dataset.edit = "";
+      for (const node of [cv, stage, hero, cover, shutter, deck])
+        node.getAnimations().forEach((x) => x.cancel());
+      echoes.forEach((x) => x.remove());
+      echoes = [];
+      stage.style.transform = "none";
+    }
+    themePicker.onchange = () => {
+      selectTheme(themePicker.value);
+      localStorage.setItem("prism-season14", theme);
+      wake();
+      themePicker.blur();
+    };
+    css.textContent += `
+@media(max-width:930px){#prism footer{flex-wrap:wrap!important;justify-content:center}#prism .season-choice{font-size:0!important;padding:0 7px!important;gap:0!important}#prism .prism-themes{max-width:104px!important}}
+#prism .season-choice{display:flex;align-items:center;gap:8px;padding:0 13px;border-radius:23px;background:#ffffff12;border:1px solid #ffffff33;font:600 12px 'Segoe UI',sans-serif;color:#cdd4e5}
+#prism .prism-themes{max-width:140px;cursor:pointer;appearance:auto;border:0;color:#fff;background:transparent;color-scheme:dark;font:700 13px 'Segoe UI',sans-serif;height:39px}
+#prism .prism-themes option{background:#111626;color:white}
+#prism .season-choice:focus-within{outline:2px solid rgb(var(--ice))}
+#prism[data-theme=christmas]{--ice:255,218,142;--ink:183,26,51}
+#prism[data-theme=newyear]{--ice:254,210,126;--ink:154,91,44}
+#prism:not([data-theme=prism]) :is(.mist,.light,.halo,.shutter,.deck,.guide,.ghost,.tail){display:none!important}
+#prism:not([data-theme=prism]) canvas:not(.light){opacity:1;mix-blend-mode:normal!important;background:none;filter:none}
+#prism:not([data-theme=prism]) .scene{inset:0!important}
+#prism:not([data-theme=prism]) .hero{font-style:normal!important;letter-spacing:-.035em!important}
+#prism[data-theme=christmas] .hero{font-family:Georgia,serif!important;color:#fff8df!important;text-shadow:0 .027em #dd4243,0 .055em #87283c,0 .08em .18em #001122}
+#prism[data-theme=newyear] .hero{font-family:'Segoe UI',sans-serif!important;font-weight:900;color:#ffebba!important;text-shadow:0 .023em #cd8740,0 .046em #6b3425,0 0 .2em #1b0b22}
+#prism:not([data-theme=prism]) .caption{background:#030d21aa;border-radius:16px;padding:.36em .65em;left:18%;right:18%;top:68%;bottom:auto;color:#fff}
+#prism[data-theme=christmas] footer{background:#06222ef0;border-color:#ffe5ad70}
+#prism[data-theme=newyear] footer{background:#100f24ed;border-color:#e8b95980}
+`;
+
+    const stage = q(".scene");
+    const cover = document.createElement("div");
+    cover.className = "halo";
+    el.insertBefore(cover, stage);
+    const deck = document.createElement("div");
+    deck.className = "deck";
+    deck.innerHTML = "<i></i><i></i><i></i><i></i>";
+    el.insertBefore(deck, stage);
+    const shutter = document.createElement("div");
+    shutter.className = "shutter";
+    el.append(shutter);
+    const guide = document.createElement("div");
+    guide.className = "guide";
+    el.append(guide);
+    function layout() {
+      look.textContent = "Look · " + view;
+      look.title = "Cycle looks · right click for previous";
+      sceneName = "";
+      lastDraw = -1;
+      wake();
+    }
+    look.oncontextmenu = (e) => {
+      e.preventDefault();
+      cycle(-1);
+    };
+    look.onclick = () => cycle(1);
+    function cycle(direction) {
+      view = views[(views.indexOf(view) + direction + views.length) % views.length];
+      localStorage.setItem("prism5-view", view);
+      layout();
+    }
+    layout();
+    function cutTo(name, impact, hit, t) {
+      const next = view === "Auto" ? name : view === "Waves" ? "flight" : view.toLowerCase();
+      if (sceneName !== next) {
+        sceneName = next;
+        el.dataset.edit = next;
+        oldWord = undefined;
+        sizeKey = "";
+        if (!soft) {
+          const variant = transition++ % 4;
+          const fx = [
+            "perspective(800px) rotateY(-45deg) translateX(25vw)",
+            "rotate(-14deg) scale(.54)",
+            "skewX(-28deg) translateX(-25vw)",
+            "translateY(28vh) rotateX(-55deg)",
+          ];
+          for (const layer of [stage, cover, shutter, deck])
+            layer.getAnimations().forEach((anim) => anim.cancel());
+          const from = next === "supernova" ? "scale(1.57) rotate(-9deg)" : fx[variant];
+          cv.getAnimations().forEach((x) => x.cancel());
+          cv.animate(
+            [
+              { transform: from, opacity: 0.2 },
+              { transform: "none", opacity: 1 },
+            ],
+            { duration: 460, easing: "cubic-bezier(.1,.72,.18,1)" },
+          );
+          cover.animate([{ clipPath: "inset(0 93% 0 0)" }, { clipPath: "inset(0)" }], {
+            duration: 290,
+            easing: "ease-out",
+          });
+          if (variant === 0 || next === "supernova")
+            shutter.animate(
+              [
+                { opacity: 0, transform: "translateX(-80%)" },
+                { opacity: 0.72, offset: 0.45 },
+                { opacity: 0, transform: "translateX(90%)" },
+              ],
+              { duration: 285, easing: "ease-out" },
+            );
+          if (!["sleeve", "poster", "orbit"].includes(next)) {
+            const crops = [
+              "circle(4% at 50% 50%)",
+              "inset(46% 0)",
+              "polygon(0 0,4% 0,0 100%,0 100%)",
+              "inset(0 45%)",
+            ];
+            const opens = [
+              "circle(80% at 50% 50%)",
+              "inset(0 0)",
+              "polygon(0 0,100% 0,100% 100%,0 100%)",
+              "inset(0 0)",
+            ];
+            const light = q(".light");
+            if (light)
+              light.animate([{ clipPath: crops[variant] }, { clipPath: opens[variant] }], {
+                duration: 390,
+                easing: "cubic-bezier(.1,.7,.22,1)",
+              });
+          }
+          if (next === "parallax")
+            deck.animate([{ transform: "scale(1.6) rotate(-12deg)" }, { transform: "none" }], {
+              duration: 450,
+              easing: "ease-out",
+            });
+        }
+      }
+      if (next === "parallax")
+        Array.from(deck.children).forEach(
+          (item, i) =>
+            (item.style.transform =
+              "translateY(" +
+              (soft ? 0 : Math.sin(t * 1.43 + i * 2) * 6 + hit * 3 * (i % 2 ? 1 : -1)) +
+              "%) scale(1.12)"),
+        );
+      el.style.setProperty("--kick", hit.toFixed(3));
+      el.style.setProperty("--blast", impact.toFixed(3));
+    }
+
+    css.textContent +=
+      "#prism .line{transform-style:preserve-3d}#prism .hero{transform-origin:50% 55%;will-change:transform}#prism .tail{pointer-events:none}#prism:is([data-edit=helix],[data-edit=slipstream],[data-edit=shatter]) .hero{text-shadow:0 2px 0 rgb(var(--ice)),0 5px 0 rgb(var(--ink)),0 9px 0 rgba(var(--ink),.55),0 16px 28px #030311,0 0 56px rgba(var(--ice),.33)}";
+    q(".sync").onclick = () =>
+      library10.stage(
+        uri,
+        {
+          title,
+          artist: nowItem()?.metadata?.artist_name,
+          isrc: nowItem()?.metadata?.isrc,
+          duration: durationMs() / 1000,
+        },
+        true,
+      );
+    function showWords(time, hit, drop, w, h) {
+      const row = at(lyrics, time);
+      const label = source
+        ? (row?.slots ? "Word sync" : "Line sync") + " · " + source
+        : "Prism unavailable";
+      if (q(".mode").textContent !== label) q(".mode").textContent = label;
+      if (row !== oldRow || sizeKey !== w + "x" + h) {
+        oldRow = row;
+        sizeKey = w + "x" + h;
+        oldWord = undefined;
+        seq = row?.text && row.text !== "♪" ? cue(row) : [];
+        caption.replaceChildren();
+        const i = lyrics.indexOf(row);
+        q(".up").textContent = lyrics[i - 1]?.text || "";
+        q(".down").textContent = lyrics[i + 1]?.text || "";
+        if (!soft && theme === "prism")
+          for (const ghost of el.querySelectorAll(".ghost"))
+            ghost.animate(
+              [
+                { transform: "translateY(60px)", opacity: 0 },
+                { transform: "translateY(0)", opacity: 0.28 },
+              ],
+              { duration: 340, easing: "ease-out" },
+            );
+        for (const s of seq) {
+          s.node = document.createElement("span");
+          s.node.textContent = s.word;
+          caption.append(s.node, " ");
+        }
+      }
+      const focus = row?.text ? at(seq, time) : null;
+      const s =
+        focus &&
+        time < Math.max(focus.end, Math.min(focus.start + 0.12, seq[focus.j + 1]?.start ?? Infinity))
+          ? focus
+          : null;
+      const gap = !s && !!row?.text && time < (row.end ?? seq.at(-1)?.end ?? 0) + 0.38;
+      const word = s?.word || (gap ? "" : title || "Prism");
+      if (oldWord !== s || hero.textContent !== word) {
+        const newCue = hero.textContent !== word || hero.dataset.cue !== String(s?.start);
+        hero.dataset.cue = String(s?.start);
+        if (newCue) {
+          for (const x of echoes) x.remove();
+          echoes = [];
+          hero.getAnimations().forEach((x) => x.cancel());
+        }
+        if (oldWord?.node) oldWord.node.className = "";
+        if (s) s.node.className = "current";
+        oldWord = s;
+        caption.hidden = (!s && !gap) || !!s?.line;
+        line.classList.toggle("phrase", !!s?.line);
+        const cut = (Math.floor(row?.start || 0) + (s?.j || 0)) % 4;
+        line.dataset.cut = soft ? "" : String(cut);
+        // Show the full glyph at the cue. Only its outline has a long travel path.
+        if (!soft && s && newCue && !s.line) {
+          const remaining = Math.min(s.end, seq[s.j + 1]?.start ?? Infinity) - time;
+          const ms = Math.min(65, remaining * 300);
+          if (ms > 12)
+            hero.animate([{ transform: "scale(1.045)" }, { transform: "none" }], {
+              duration: ms,
+              easing: "ease-out",
+            });
+        }
+        hero.dataset.echo = hero.textContent = tail.textContent = word;
+        line.style.fontSize = Math.min(h * 0.218, w * 0.151) + "px";
+        const ratio = Math.min(
+          1,
+          (w * (sceneName === "sleeve" ? 0.413 : 0.665)) / Math.max(1, hero.offsetWidth),
+          (h * 0.37) / Math.max(1, hero.offsetHeight),
+        );
+        if (ratio < 1) line.style.fontSize = Math.min(h * 0.218, w * 0.151) * ratio + "px";
+        if (s?.line) {
+          let size = parseFloat(getComputedStyle(line).fontSize);
+          while (hero.offsetHeight > h * 0.39 && size > 16) {
+            size *= 0.87;
+            line.style.fontSize = size + "px";
+          }
+        }
+      }
+
+      const side = ((s?.j || 0) + Math.floor(row?.start || 0)) % 2 ? 1 : -1;
+      const energy = soft ? 0 : Math.min(1, 0.58 * hit + 0.8 * drop);
+      const z = soft ? 0 : energy * 35 + Math.sin(time * 2.7) * 6;
+      const sway = soft ? 0 : Math.sin(time * 1.6);
+      line.style.transform =
+        "translate3d(" +
+        sway * 1.1 +
+        "vw," +
+        side * energy * 0.7 +
+        "vh," +
+        z +
+        "px) rotateZ(" +
+        (sway * 3 + side * energy * 2.1) +
+        "deg) rotateY(" +
+        (sway * 5 + side * energy * 3) +
+        "deg) rotateX(" +
+        energy * 9 +
+        "deg)";
+      stage.style.transform = soft
+        ? "none"
+        : "translate(" +
+          Math.sin(time * 28) * drop * 10 +
+          "px," +
+          Math.sin(time * 32) * hit * 6 +
+          "px) scale(" +
+          (1 + 0.04 * energy) +
+          ")";
+      line.style.opacity = 1;
+      hero.style.filter = soft
+        ? "none"
+        : "drop-shadow(" +
+          side * (hit * 3 + drop * 6) +
+          "px 0 rgba(" +
+          a +
+          ",.56)) drop-shadow(" +
+          -side * (drop * 5 + hit * 2) +
+          "px 0 rgba(" +
+          b +
+          ",.52))";
+      tail.style.opacity = soft ? 0 : Math.min(0.58, hit * 0.28 + drop * 0.4);
+      tail.style.transform =
+        "translateZ(-115px) scale(" + (1.22 + 0.39 * energy) + ") rotateZ(" + side * energy * 7 + "deg)";
+    }
+    // Estimate small consistent timing errors from independent mid/high attacks.
+    // Do not alter authored word times or move the line boundary.
+    // Re-anchor on the player's transport state, including buffering and seeks.
+    let transportClock = {};
+    function position(now, playing) {
+      let state, raw;
+      try {
+        state = P.origin?._state;
+        raw = P.getProgress() / 1000;
+      } catch {}
+      if (!Number.isFinite(raw)) raw = transportClock.key === uri ? transportClock.t : 0;
+      raw = Math.max(0, raw);
+      const pos = state?.positionAsOfTimestamp / 1000,
+        stamp = state?.timestamp;
+      const valid =
+        Number.isFinite(pos) && Number.isFinite(stamp) && (!state.item?.uri || state.item.uri === uri);
+      const c = transportClock,
+        changed = c.key !== uri;
+      // Only explicit loading states can hold the transport. A stale timestamp
+      // must not pin the visualizer after the player starts reporting progress.
+      const hold = valid && (state.isBuffering === true || state.isLoading === true);
+      let t = hold || (!playing && valid) ? Math.max(0, pos) : raw;
+      if (!Number.isFinite(t)) t = changed ? 0 : c.t;
+      if (!changed && Math.abs(t - c.t - (playing ? (now - c.now) / 1000 : 0)) > 0.24) {
+        oldRow = null;
+      }
+      transportClock = { key: uri, t, now, pos, stamp, playing, hold };
+      return t;
+    }
+    let echoes = [],
+      lastBurst = -Infinity;
+    function wordWake(now, impact, hit) {
+      if (
+        soft ||
+        !hero.textContent ||
+        line.classList.contains("phrase") ||
+        now - lastBurst < 1050 ||
+        (impact < 0.7 && hit < 0.86)
+      )
+        return;
+      lastBurst = now;
+      echoes.forEach((x) => x.remove());
+      echoes = [];
+      const big = impact > 0.7;
+      const count = big ? 4 : 2;
+      const direction = transition % 2 ? 1 : -1;
+      for (let i = 0; i < count; i++) {
+        const x = document.createElement("div");
+        x.className = "prism-wake";
+        x.textContent = hero.textContent;
+        x.style.webkitTextStroke = "1.6px rgb(var(" + (i % 2 ? "--ice" : "--ink") + "))";
+        line.insertBefore(x, hero);
+        echoes.push(x);
+        const end =
+          "translate3d(" +
+          direction * (i % 2 ? -1 : 1) * (big ? 19 : 7) +
+          "vw," +
+          (i % 2 ? 1 : -1) * (big ? 12 : 4) +
+          "vh,0) rotate(" +
+          direction * (i % 2 ? -1 : 1) * (big ? 16 : 7) +
+          "deg) scale(" +
+          (big ? 1.83 : 1.35) +
+          ")";
+        const anim = x.animate(
+          [
+            { opacity: 0, transform: "scale(.98)" },
+            { opacity: big ? 0.57 : 0.38, offset: 0.16 },
+            { opacity: 0, transform: end },
+          ],
+          {
+            duration: big ? 285 : 195,
+            delay: i * 17,
+            easing: "cubic-bezier(.2,.59,.22,1)",
+            fill: "both",
+          },
+        );
+        anim.onfinish = () => x.remove();
+      }
+    }
+    css.textContent +=
+      "#prism .prism-wake{position:absolute;inset:0;pointer-events:none;color:transparent;opacity:0;white-space:nowrap;text-shadow:none;letter-spacing:inherit}#prism:is([data-edit=helix],[data-edit=shatter],[data-edit=slipstream]) canvas:not(.light){opacity:.98}#prism:is([data-edit=helix],[data-edit=shatter],[data-edit=slipstream]) .light{opacity:.65}";
+    let failures = 0,
+      paintCost = 0,
+      skipEffects = false,
+      carried = 0;
+    function render() {
+      if (el.hidden) return;
+      frame = requestAnimationFrame(render);
+      try {
+        renderFrame();
+        failures = 0;
+      } catch (error) {
+        if (!failures++) console.warn("Prism frame", error);
+        if (failures === 3) {
+          transportClock = {};
+          sceneName = "";
+          oldRow = null;
+          sizeKey = "";
+          lastDraw = -1;
+          quality = 0.67;
+          ctx.reset?.();
+        }
+      }
+    }
+    function renderFrame() {
+      const now = performance.now(),
+        dt = Math.max(0, Math.min(0.08, (now - prev) / 1000));
+      if (P.data?.item?.uri && P.data.item.uri !== uri) track();
+      const requested = isRunning(),
+        playTime = position(now, requested),
+        playing = requested && !transportClock.hold;
+      if (!playing && !requested && now - prev < 48) return;
+      prev = now;
+      connect();
+      const w = innerWidth,
+        h = innerHeight,
+        t = playTime;
+      if (!w || !h) return;
+      if (playing && dt > 0.029) {
+        slowFrames++;
+        fastFrames = 0;
+      } else if (playing && dt < 0.019) {
+        fastFrames++;
+        slowFrames = Math.max(0, slowFrames - 1);
+      }
+      if (slowFrames > 8) {
+        quality = Math.max(0.67, quality - 0.11);
+        slowFrames = 0;
+      }
+      if (fastFrames > 360) {
+        quality = Math.min(1, quality + 0.11);
+        fastFrames = 0;
+      }
+      const scale = Math.min(quality, now < qualityHold ? 0.78 : 1) * Math.min(1, 1800 / w, 1120 / h);
+      const cw = Math.round(w * scale),
+        ch = Math.round(h * scale);
+      if (cv.width !== cw || cv.height !== ch) {
+        cv.width = cw;
+        cv.height = ch;
+        lastDraw = -1;
+      }
+      const beat = at(beats, t),
+        seg = at(segments, t);
+      const live = now - stamp < 180;
+      const grid = beat ? Math.exp(-11 * (t - beat.start)) : 0;
+      const energy = seg ? Math.min(1, Math.max(0, 1 + seg.loudness_max / 35)) : 0;
+      const v = live
+        ? levels
+        : { hit: grid, level: energy, bass: energy * 0.55, drop: 0, high: grid * 0.6 };
+      const { hit, bass, drop, high, level } = playing
+        ? v
+        : { hit: 0, bass: 0, drop: 0, high: 0, level: 0 };
+      const name = live ? "LIVE AUDIO" : beats.length ? "BEAT GRID" : "AMBIENT";
+      if (signal.textContent !== name) signal.textContent = name;
+      signal.classList.toggle("live", live);
+      signal.style.setProperty("--pulse", 0.2 + 0.8 * bass);
+      controls(playing, t, now);
+      if (theme === "newyear" && dialSecond !== Math.floor(Date.now() / 1000)) {
+        dialSecond = Math.floor(Date.now() / 1000);
+        dial.textContent = clockLabel(new Date());
+        lastDraw = -1;
+      }
+      const vocalTime = t;
+      const fx = director({
+        uri,
+        t,
+        dt,
+        bass,
+        hit,
+        drop,
+        level,
+        grid: beat?.start,
+        playing,
+        soft,
+        row: at(lyrics, vocalTime),
+        live,
+      });
+      cutTo(fx.scene, fx.impact, fx.punch, t);
+      if (sceneName === "orbit") cover.style.setProperty("--turn", (soft ? 0 : t * 23) + "deg");
+      const renderStart = performance.now();
+      if (skipEffects && playing && lastDraw >= 0) {
+        skipEffects = false;
+        carried = Math.min(0.05, dt);
+      } else if (requested || active || lastDraw !== t || last !== a || now < qualityHold + 700) {
+        last = a;
+        const motionDt = Math.min(0.09, dt + carried);
+        carried = 0;
+        try {
+          const opt = {
+            name: sceneName,
+            key: uri,
+            uri,
+            t,
+            dt: motionDt,
+            bass,
+            hit: fx.punch,
+            high,
+            level,
+            impact: fx.impact,
+            a,
+            b,
+            soft,
+          };
+          if (theme !== "prism") seasonDraw(theme, { ...opt, playing });
+          else {
+            if (now >= paintRetry)
+              try {
+                paint(cw, ch, motionDt, bass, fx.punch, fx.impact, high, soft, sceneName, a, b);
+              } catch {
+                paintRetry = now + 3000;
+              }
+            if (!["helix", "slipstream", "shatter"].includes(sceneName) && !arena(opt))
+              draw({ ...opt, drop: soft ? 0 : drop, intense: sceneName === "supernova" });
+            depth(opt);
+          }
+          lastDraw = t;
+        } catch (err) {
+          if (!skipEffects) ctx.reset?.();
+          lastDraw = -1;
+          quality = 0.67;
+        }
+        const cost = performance.now() - renderStart;
+        paintCost = 0.82 * paintCost + 0.18 * cost;
+        skipEffects = playing && (cost > 21 || paintCost > 13 || dt > 0.036);
+      }
+      // Sample after the canvas work so a slow effect cannot leave an expired cue visible.
+      let displayTime = vocalTime;
+      if (playing) {
+        try {
+          const fresh = P.getProgress() / 1000;
+          if (Number.isFinite(fresh) && fresh >= vocalTime && fresh - vocalTime < 0.25)
+            displayTime = fresh;
+        } catch {}
+      }
+      showWords(displayTime, fx.punch, fx.impact, w, h);
+      if (playing) wordWake(now, fx.impact, fx.punch);
+      active = playing;
+    }
+    const icons = {
+      prev: "M5 4h3v16H5zM20 4v16L8 12z",
+      next: "M16 4h3v16h-3zM4 4l12 8-12 8z",
+      play: "M6 3.8a1 1 0 0 1 1.5-.86l13 8.2a1 1 0 0 1 0 1.72l-13 8.2A1 1 0 0 1 6 20.2z",
+      pause: "M5 4h5v16H5zM14 4h5v16h-5z",
+      close: "M6 6l12 12M6 18L18 6",
+      volume: "M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8M19 5q7 7 0 14",
+      gear: "M4 7h4m4 0h8M4 17h8m4 0h4M12 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M16 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0",
+    };
+    function glyph(k) {
+      const outline = ["gear", "volume", "close"].includes(k);
+      return (
+        '<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" ' +
+        (outline
+          ? 'fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"'
+          : 'fill="currentColor"') +
+        '><path d="' +
+        icons[k] +
+        '"/></svg>'
+      );
+    }
+    function icon(node, id, title) {
+      node.innerHTML = glyph(id);
+      node.setAttribute("aria-label", title);
+      node.title = title;
+    }
+    icon(buttons[0], "prev", "Previous");
+    icon(buttons[2], "next", "Next");
+    icon(q(".prefs"), "gear", "Settings");
+    icon(q(".exit"), "close", "Close Prism");
+    q(".volumeIcon").innerHTML = glyph("volume");
+    const panel = q(".options"),
+      dev = q(".debugToggle"),
+      seek = q(".seek"),
+      volume = q(".volume");
+    let dragging = false,
+      volUntil = 0,
+      transport = "",
+      lastUI = -1;
+    function menu(open) {
+      panel.hidden = !open;
+      q(".prefs").setAttribute("aria-expanded", String(open));
+      wake();
+    }
+    q(".prefs").onclick = () => menu(panel.hidden);
+    el.addEventListener("pointerdown", (e) => {
+      if (!panel.hidden && !e.target.closest(".prefs,.options")) menu(false);
+    });
+    function refreshDev() {
+      el.classList.toggle("developer", dev.checked);
+    }
+    dev.checked = localStorage.getItem("prism-dev") === "yes";
+    refreshDev();
+    dev.onchange = () => {
+      refreshDev();
+      localStorage.setItem("prism-dev", dev.checked ? "yes" : "no");
+    };
+    function fmt(ms) {
+      let s = Math.max(0, Math.floor(ms / 1000) || 0);
+      return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+    }
+    function fillRange(node) {
+      node.style.setProperty("--fill", (100 * node.value) / Math.max(1, node.max) + "%");
+    }
+    seek.oninput = () => {
+      dragging = true;
+      fillRange(seek);
+      q(".elapsed").textContent = fmt(+seek.value);
+      wake();
+    };
+    seek.onchange = () => {
+      dragging = false;
+      P.seek(Math.max(1, +seek.value));
+      wake();
+    };
+    seek.onpointercancel = seek.onblur = () => {
+      dragging = false;
+    };
+    function displayVolume(n) {
+      volume.value = n;
+      fillRange(volume);
+      q(".percent").textContent = Math.round(n) + "%";
+    }
+    function setVol(n) {
+      const v = Math.min(100, Math.max(0, n));
+      volUntil = performance.now() + 550;
+      displayVolume(v);
+      P.setVolume(v / 100);
+      wake();
+    }
+    volume.oninput = () => setVol(+volume.value);
+    q(".volbox").addEventListener(
+      "wheel",
+      (e) => {
+        if (el.hidden || !e.deltaY) return;
+        e.preventDefault();
+        e.stopPropagation();
+        setVol(+volume.value - Math.sign(e.deltaY) * 2);
+      },
+      { passive: false },
+    );
+    function controls(playing, t, now) {
+      const id = playing ? "pause" : "play";
+      if (id !== transport) {
+        transport = id;
+        icon(buttons[1], id, playing ? "Pause" : "Play");
+      }
+      if (now - lastUI < 75) return;
+      lastUI = now;
+      const length = durationMs() || 0;
+      if (!dragging) {
+        seek.max = Math.max(1, length);
+        seek.value = Math.round(t * 1000);
+        fillRange(seek);
+        q(".elapsed").textContent = fmt(t * 1000);
+        q(".duration").textContent = fmt(length);
+        seek.setAttribute("aria-valuetext", fmt(t * 1000) + " of " + fmt(length));
+      }
+      if (now > volUntil)
+        try {
+          const v = P.getVolume();
+          if (Number.isFinite(v)) displayVolume(Math.round(v * 100));
+        } catch {}
+    }
+    function wake() {
+      el.classList.remove("idle");
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (
+          document.activeElement !== themePicker &&
+          panel.hidden &&
+          !dragging &&
+          !q("footer").matches(":hover")
+        )
+          el.classList.add("idle");
+      }, 3300);
+    }
+    function toggle() {
+      if (!el.hidden) {
+        echoes.forEach((x) => x.remove());
+        echoes = [];
+        menu(false);
+        if (priority <= 1) loaded = null;
+        disconnect();
+        retry = 0;
+        el.hidden = true;
+        cancelAnimationFrame(frame);
+        if (document.fullscreenElement === el) document.exitFullscreen().catch(() => {});
+        full = false;
+        return;
+      }
+      el.hidden = false;
+      lastDraw = -1;
+      wake();
+      track();
+      data(uri);
+      last = null;
+      if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+      render();
+    }
+    document.addEventListener("fullscreenchange", () => {
+      if (document.fullscreenElement === el) full = true;
+      else if (full && !el.hidden) toggle();
+    });
+    el.onpointerdown = wake;
+    el.onmousemove = wake;
+    q(".exit").onclick = toggle;
+    buttons[0].onclick = () => P.back();
+    buttons[1].onclick = () => P.togglePlay();
+    buttons[2].onclick = () => P.next();
+    window.addEventListener(
+      "keydown",
+      (e) => {
+        if (!el.hidden && !panel.hidden && e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          menu(false);
+          return;
+        }
+        if (
+          !el.hidden &&
+          e.code === "Space" &&
+          !e.repeat &&
+          !["BUTTON", "SELECT"].includes(e.target.tagName)
+        ) {
+          e.preventDefault();
+          e.stopPropagation();
+          P.togglePlay();
+          wake();
+          return;
+        }
+        if ((e.altKey && e.code === "KeyG") || (!el.hidden && e.key === "Escape")) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (!e.repeat) toggle();
+        }
+      },
+      true,
+    );
+    // Local library. No music requests, uploads or playback commands.
+    const library10 = (() => {
+      const ids = /^spotify:track:([A-Za-z0-9]{22})$/,
+        status = new Map(),
+        prepared = new Map(),
+        buttons = new Map();
+      let ws,
+        serial = 0,
+        lastNext = "",
+        lastCurrent = "",
+        reconnect = 0;
+      const notify = (t) => S.showNotification?.("Prism · " + t);
+      const send = (d) => {
+        if (ws?.readyState !== 1) return false;
+        ws.send(JSON.stringify(d));
+        return true;
+      };
+      const idOf = (k) => ids.exec(k)?.[1];
+      function meta(item) {
+        const m = item?.metadata || {},
+          v = Number(
+            item?.duration?.milliseconds ??
+              item?.duration?.totalMilliseconds ??
+              m.duration ??
+              item?.duration,
+          );
+        return {
+          title: m.title || item?.name || "",
+          artist: m.artist_name || item?.artists?.[0]?.name || "",
+          duration: v > 1000 ? v / 1000 : v > 0 ? v : 0,
+          isrc: m.isrc || item?.external_ids?.isrc || "",
+        };
+      }
+      function summary(s) {
+        return (
+          s.status +
+          (s.total ? " · " + s.done + "/" + s.total + " lines with word cues" : "") +
+          (s.source ? " · " + s.source : "")
+        );
+      }
+      function labelFor(d) {
+        return d.status === "Word synced"
+          ? "✓ Word sync"
+          : d.status === "Checking…"
+            ? d.status
+            : "Prism unavailable";
+      }
+      function apply(e) {
+        if (uri !== "spotify:track:" + e.id || !e.rows?.length) return;
+        if (e.duration && durationMs() > 0 && Math.abs(durationMs() / 1000 - e.duration) > 2) return;
+        accept(uri, e.rows, e.source, e.rank);
+      }
+      function local(e) {
+        const k = "spotify:track:" + e.id;
+        try {
+          const text = JSON.parse(localStorage.getItem("prism-lrc:" + k) || "null");
+          const rows = text
+            ? enhanced(text, (e.duration || 7200) * 1000)
+            : timedRows(
+                JSON.parse(localStorage.getItem("lyrics-plus:local-lyrics") || "{}")[k]?.karaoke,
+              );
+          if (!rows.length) return false;
+          if (rows.some((r) => /[\p{L}\d]/u.test(r.text) && !r.slots?.length)) return false;
+          Object.assign(e, { rows, rank: text ? 5 : 4, source: text ? "Your LRC" : "Lyrics Plus" });
+          const done = rows.filter((r) => r.slots).length;
+          status.set(e.id, { status: "Word synced", done, total: rows.length, source: e.source });
+          apply(e);
+          return true;
+        } catch {
+          return false;
+        }
+      }
+      async function stage(k, info = {}, manual = false) {
+        const id = idOf(k);
+        if (!id) return;
+        const old = prepared.get(id);
+        if (
+          old &&
+          !manual &&
+          (!info.duration || (old.duration && Math.abs(info.duration - old.duration) <= 2)) &&
+          (!info.title || old.title) &&
+          (!info.artist || old.artist) &&
+          (!info.isrc || old.isrc)
+        ) {
+          apply(old);
+          return;
+        }
+        const entry = { ...info, id, manual, token: ++serial };
+        prepared.set(id, entry);
+        if (prepared.size > 16)
+          for (const key of prepared.keys())
+            if (key !== id && key !== idOf(uri) && key !== idOf(lastNext)) {
+              prepared.delete(key);
+              break;
+            }
+        if (local(entry)) return;
+        if (ws?.readyState !== 1) {
+          prepared.delete(id);
+          if (manual) notify("Start Spotify + Prism to check published timings");
+          return;
+        }
+        status.set(id, { status: "Checking…" });
+        if (!info.duration || !info.title || !info.artist) {
+          try {
+            const track = await Promise.race([
+              S.CosmosAsync.get("https://api.spotify.com/v1/tracks/" + id),
+              new Promise((resolve) => setTimeout(resolve, 2500)),
+            ]);
+            if (track?.id === id && track.duration_ms > 0)
+              info = {
+                title: track.name,
+                artist: track.artists?.[0]?.name,
+                duration: track.duration_ms / 1000,
+                isrc: track.external_ids?.isrc,
+              };
+          } catch {}
+          if (prepared.get(id) !== entry) return;
+          Object.assign(entry, info);
+        }
+        send({
+          op: "lookup",
+          id,
+          token: entry.token,
+          title: info.title,
+          artist: info.artist,
+          isrc: info.isrc,
+          duration: info.duration,
+          force: manual,
+          lr: localStorage.getItem("lyrics-plus:provider:lrclib:on") !== "false",
+          red: localStorage.getItem("lyrics-plus:provider:lrcred:on") !== "false",
+        });
+      }
+      function connect() {
+        if ((ws && ws.readyState < 2) || Date.now() < reconnect) return;
+        reconnect = Date.now() + 3500;
+        const sock = (ws = new WebSocket("ws://127.0.0.1:17864/library"));
+        sock.onopen = () => {
+          lastNext = lastCurrent = "";
+          prepared.clear();
+          send({ op: "list" });
+          poll();
+        };
+        sock.onmessage = (ev) => {
+          if (ws !== sock) return;
+          try {
+            const d = JSON.parse(ev.data),
+              e = prepared.get(d.id);
+            if (!d.op) {
+              if (!e) status.set(d.id, d);
+              return;
+            }
+            if (!e || e.token !== d.token) return;
+            if (d.op === "result") {
+              const { rows, ...brief } = d;
+              if (!d.words || d.done !== d.total) {
+                status.set(d.id, { status: "No complete word timing" });
+                return;
+              }
+              localStorage.removeItem("prism-missing:" + d.id);
+              status.set(d.id, brief);
+              Object.assign(e, {
+                rows,
+                rank: d.words ? 2 + Math.min(1.9, d.score / 100) : 1.25,
+                source: d.source,
+              });
+              apply(e);
+              if (e.manual && d.final) notify(summary(d));
+            } else if (d.op === "empty") {
+              const statusText = d.errors ? "Provider offline" : "No word timing";
+              localStorage.setItem("prism-missing:" + d.id, String(Date.now() + 3600000));
+              status.set(d.id, { status: statusText });
+              if (e.manual)
+                notify(
+                  d.errors
+                    ? "A timing provider did not respond. Try again."
+                    : "No matching word cues found for this recording.",
+                );
+            }
+          } catch {}
+        };
+      }
+      function poll() {
+        if (ws?.readyState !== 1) return;
+        const current = nowItem(),
+          info = meta(current);
+        if (current?.uri === uri) {
+          info.duration = durationMs() / 1000 || info.duration;
+          const signature = uri + "|" + info.duration + "|" + info.title + "|" + info.artist;
+          if (signature !== lastCurrent) {
+            lastCurrent = signature;
+            stage(uri, info);
+          }
+        }
+        const q = S.Queue || P.origin?._queue?._state || P.origin?._state?.queue;
+        const item = q?.nextTracks?.[0] ?? q?.queued?.[0] ?? q?.nextUp?.[0];
+        const next =
+          typeof item === "string" ? { uri: item } : item?.contextTrack || item?.track || item;
+        if (next?.uri) {
+          const m = meta(next),
+            key = next.uri + "|" + m.title + "|" + m.duration + "|" + m.artist;
+          if (key !== lastNext) {
+            lastNext = key;
+            stage(next.uri, m);
+          }
+        }
+      }
+      function rowInfo(row) {
+        const t = row.querySelector(
+          '.main-trackList-rowTitle,[data-testid="internal-track-link"],a[href*="/track/"]',
+        );
+        const title = Array.from(t?.childNodes || [])
+            .filter((n) => !n.classList?.contains("prism-analyse"))
+            .map((n) => n.textContent)
+            .join("")
+            .trim(),
+          artist = row.querySelector('a[href*="/artist/"]')?.textContent?.trim();
+        const clock = row.innerText
+          ?.match(/(?:^|\s)(\d{1,3}):([0-5]\d)(?=\s|$)/g)
+          ?.at(-1)
+          ?.trim()
+          .split(":");
+        return { title, artist, duration: clock ? Number(clock[0]) * 60 + Number(clock[1]) : 0 };
+      }
+      function identify(row) {
+        const anchor = row.querySelector('a[href*="/track/"]');
+        const match = anchor?.getAttribute("href")?.match(/\/track\/([a-zA-Z0-9]{22})/);
+        if (match) return "spotify:track:" + match[1];
+        let node = row[Object.keys(row).find((k) => k.startsWith("__reactFiber$"))];
+        for (let i = 0; node && i < 14; i++, node = node.return) {
+          const p = node.memoizedProps;
+          const k = p?.uri || p?.track?.uri || p?.item?.uri || p?.data?.uri;
+          if (idOf(k)) return k;
+        }
+      }
+      function scan() {
+        for (const [row, b] of buttons) if (!row.isConnected || !b.isConnected) buttons.delete(row);
+        for (const row of document.querySelectorAll(
+          '[data-testid="tracklist-row"],.main-trackList-trackListRow',
+        )) {
+          const k = identify(row),
+            id = idOf(k),
+            s = status.get(id);
+          let b = buttons.get(row);
+          if (!id) {
+            b?.remove();
+            buttons.delete(row);
+            continue;
+          }
+          if (!b) {
+            const col =
+              row.querySelector('[aria-colindex="2"]') ||
+              row.querySelector('[data-testid="internal-track-link"]')?.parentElement ||
+              row.querySelector(".main-trackList-rowTitle")?.parentElement;
+            if (!col || col.closest("a,button")) continue;
+            b = document.createElement("button");
+            b.className = "prism-analyse";
+            b.type = "button";
+            b.onmousedown = b.ondblclick = (e) => e.stopPropagation();
+            b.onclick = (e) => {
+              e.stopPropagation();
+              e.preventDefault();
+              const track = identify(row);
+              const title = row.querySelector(
+                '.main-trackList-rowTitle,[data-testid="internal-track-link"]',
+              )?.textContent;
+              const artist = row.querySelector('a[href*="/artist/"]')?.textContent;
+              stage(track, rowInfo(row), true);
+            };
+            col.append(b);
+            buttons.set(row, b);
+          }
+          const label = s
+            ? labelFor(s)
+            : Number(localStorage.getItem("prism-missing:" + id)) > Date.now()
+              ? "Prism unavailable"
+              : "Find timing";
+          if (b.textContent !== label) b.textContent = label;
+          b.dataset.unavailable = String(label === "Prism unavailable");
+          b.dataset.ready = String(s?.status === "Word synced");
+          b.title = (s ? summary(s) + " · " : "") + "Check published word timings";
+        }
+      }
+      const style = document.createElement("style");
+      style.textContent =
+        ".prism-analyse{display:inline-flex;align-items:center;flex:none;align-self:center;white-space:nowrap;cursor:pointer;color:#a9ceff;background:#182532;border:1px solid #a9ceff40;border-radius:16px;font:600 11px/1.4 system-ui;padding:3px 9px;margin-inline:7px;z-index:2}.prism-analyse:hover{color:white;background:#34547d}.prism-analyse[data-ready=true]{background:#15372b;color:#85f1bd}";
+      style.textContent +=
+        ".prism-analyse[data-unavailable=true]{color:#ffb5bc!important;background:#551722!important;border-color:#ff536a!important}";
+      document.head.append(style);
+      try {
+        new S.ContextMenu.Item(
+          "Find word timings with Prism",
+          (uris) => {
+            const k = uris[0],
+              row = [...buttons.keys()].find((r) => identify(r) === k);
+            stage(k, row ? rowInfo(row) : k === uri ? meta(nowItem()) : {}, true);
+          },
+          (uris) => uris.length === 1 && !!idOf(uris[0]),
+        ).register();
+      } catch {}
+
+      setInterval(() => {
+        try {
+          connect();
+          poll();
+          if (el.hidden) scan();
+        } catch {}
+      }, 1000);
+      try {
+        connect();
+      } catch {}
+      return { stage };
+    })();
+    css.textContent = css.textContent.replace(
+      /#main\b(?! button\.prism-launch)/g,
+      "html.prism-desktop #main",
+    );
+    css.textContent +=
+      "#prism .prism-count{display:none}#prism[data-theme=newyear] .prism-count{display:block;position:absolute;top:15%;left:50%;transform:translateX(-50%);font:600 clamp(11px,1.1vw,20px) Segoe UI,sans-serif;font-variant-numeric:tabular-nums;white-space:pre;letter-spacing:.045em;color:#ffe1a3;background:#100b20cb;border:1px solid #efbc6444;border-radius:30px;padding:.42em 1em;pointer-events:none;z-index:6}.prism-skin{cursor:pointer;accent-color:#81deff;width:14px;height:14px;margin:0 5px;flex:none}";
+    selectTheme(theme);
+    track();
+    P.addEventListener("songchange", track);
+    setInterval(track, 1500);
+    const launch = new S.Playbar.Button(
+      "Prism • Fullscreen",
+      '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12v1m4-6v10m4-14v18m4-13v8m4-11v14m4-8v2"/></svg>',
+      toggle,
+    );
+    launch.element.classList.add("prism-launch");
+    launch.element.querySelector("svg")?.classList.add("prism-icon");
+    const skin = document.createElement("input");
+    skin.type = "checkbox";
+    skin.className = "prism-skin";
+    skin.checked = localStorage.getItem("prism-desktop") !== "off";
+    skin.title = "Style Spotify with Prism";
+    skin.setAttribute("aria-label", skin.title);
+    function toggleSkin() {
+      root.classList.toggle("prism-desktop", skin.checked);
+    }
+    skin.onchange = () => {
+      toggleSkin();
+      localStorage.setItem("prism-desktop", skin.checked ? "on" : "off");
+    };
+    toggleSkin();
+    function mountSkin() {
+      if (launch.element.isConnected && launch.element.nextElementSibling !== skin)
+        launch.element.after(skin);
+    }
+    mountSkin();
+    setInterval(mountSkin, 1500);
+  }
+})();
+// created by prism.macroworks.co.uk

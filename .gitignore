@@ -1,0 +1,19 @@
+# created by prism.macroworks.co.uk
+node_modules/
+data/
+runtime/
+npm-cache/
+state/
+config/
+spicetify/
+*.ini
+*.lnk
+*.exe
+*.zip
+*.log
+*.lrc
+*.elrc
+previous.js
+.env*
+Thumbs.db
+.DS_Store

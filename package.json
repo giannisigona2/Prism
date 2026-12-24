@@ -1,0 +1,14 @@
+{
+  "name": "prism-desktop",
+  "version": "15.0.0",
+  "private": true,
+  "license": "LGPL-2.1-only",
+  "scripts": {
+    "test": "node --test tests/timing.cjs"
+  },
+  "dependencies": {
+    "@xmldom/xmldom": "^0.9.12",
+    "js-yaml": "^4.3.3",
+    "ws": "^8.23.4"
+  }
+}

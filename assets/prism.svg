@@ -1,0 +1,25 @@
+<!-- created by prism.macroworks.co.uk -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+ <defs>
+  <linearGradient id="gem" x1="0" y1="0" x2="0.8" y2="1">
+   <stop stop-color="#9efffa"/><stop offset=".31" stop-color="#24ddfa"/><stop offset=".60" stop-color="#6782ff"/><stop offset="1" stop-color="#de42fa"/>
+  </linearGradient>
+  <clipPath id="face"><circle cx="128" cy="128" r="123"/></clipPath>
+ </defs>
+ <g clip-path="url(#face)">
+  <path fill="url(#gem)" d="M0 0H256V256H0Z"/>
+  <path fill="#feffff" opacity=".34" d="M-12 72 143 -20 57 91 0 153Z"/>
+  <path fill="#4c41dd" opacity=".38" d="M0 153 57 91 129 256H0Z"/>
+  <path fill="#55f9ff" opacity=".32" d="M57 91 140 -12 190 114 130 254Z"/>
+  <path fill="#f5cdff" opacity=".35" d="M140 -12 256 85 190 114Z"/>
+  <path fill="#601cdc" opacity=".36" d="M190 114 256 85 248 210 129 256Z"/>
+  <path fill="#f66aff" opacity=".55" d="M129 256 190 114 229 202Z"/>
+  <path fill="none" stroke="#f6ffff" stroke-width="2" opacity=".4" d="M4 155 138 -8 190 114 251 83M57 91 129 256 190 114"/>
+  <g fill="none" stroke-linecap="round" stroke="#0b0a29">
+   <path stroke-width="23" d="M48 92Q137 58 209 104"/>
+   <path stroke-width="20" d="M58 135Q128 109 193 146"/>
+   <path stroke-width="17" d="M69 175Q127 155 177 185"/>
+  </g>
+ </g>
+ <circle cx="128" cy="128" r="121" fill="none" stroke="#edffff" stroke-opacity=".37" stroke-width="3"/>
+</svg>

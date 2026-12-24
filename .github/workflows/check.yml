@@ -1,0 +1,23 @@
+# created by prism.macroworks.co.uk
+name: Check Prism
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - run: node --check src/Prism.js
+      - run: node --check src/server.cjs
+      - shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          [void][scriptblock]::Create((Get-Content setup/Install.ps1 -Raw))
+          & "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /win32icon:assets\prism.ico /out:Prism.exe src\Pulse.cs
+# created by prism.macroworks.co.uk

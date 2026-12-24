@@ -1,0 +1,2 @@
+Prism includes modified lyrics parsing routines adapted from Spicetify CLI's Lyrics Plus extension (https://github.com/spicetify/cli). Copyright its respective contributors, LGPL 2.1. Prism changes include local parsing, cue validation and provider integration.
+Node.js, npm packages and Spicetify CLI are downloaded separately and retain their licenses. Spotify is a trademark of Spotify AB. Prism is independent and unaffiliated.
