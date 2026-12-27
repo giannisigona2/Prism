@@ -898,14 +898,6 @@
           if (ws !== socket || typeof e.data !== "string" || e.data.length > 400) return;
           try {
             const v = JSON.parse(e.data);
-            if (v.dub === "supported") {
-              ws.prismDub = true;
-              return;
-            }
-            if (v.dub) {
-              surprise.statusDub(v.dub);
-              return;
-            }
             if (
               ["bass", "hit", "level", "drop", "high"].every(
                 (k) => Number.isFinite(v[k]) && v[k] >= 0 && v[k] <= 1,
@@ -3332,333 +3324,45 @@ THE SOFTWARE.
     chooser.append(themePicker);
     q("footer").insertBefore(chooser, look);
     // created by prism.macroworks.co.uk
-    // DJ filter moves use Spotify's native EQ. No audio routing or transport changes.
-    function makeSurprise() {
-      const button = document.createElement("button");
-      button.className = "prism-surprise";
-      button.type = "button";
-      button.innerHTML =
-        '<svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 9v3 M6 5v10 M10 2v16 M14 6v8 M18 8v4"/></svg>Surprise';
-      q("footer").insertBefore(button, chooser);
-      const style = document.createElement("style");
-      style.textContent = `
-        #prism footer .prism-surprise{display:inline-flex;align-items:center;justify-content:center;gap:7px;width:auto;min-width:0;padding:0 14px;height:40px;border-radius:24px;font:700 13px system-ui;background:#ffffff0c;color:#fff;border:1px solid #ffffff24;transition:box-shadow .2s,background .2s}
-        #prism footer .prism-surprise:hover{border-color:#8efcff}
-        #prism footer .prism-surprise[aria-pressed=true]{color:#0a0a19;background:linear-gradient(108deg,#59ffdb,#83daff 54%,#cb9eff);box-shadow:0 0 20px #62caff60,inset 0 1px 1px #ffffffa3}
-        #prism footer .prism-surprise:focus-visible{outline:2px solid white;outline-offset:3px}
-        @media(max-width:970px){#prism footer{flex-wrap:wrap!important}#prism footer .seek{min-width:90px}}
-      `;
-      document.head.append(style);
-      const storage = "prism-surprise-eq-v1",
-        frequencies = [60, 150, 400, 1000, 2400, 15000];
-      let api,
-        session,
-        on = false,
-        pending = false,
-        revision = 0;
-      let trackId,
-        previous = -1,
-        lastBeat = -Infinity,
-        count = 0,
-        serial,
-        period = 0.5,
-        lastHit = 0;
-      // Send only bounded tempo cues to the local, Spotify-only delay.
-      // Old helpers ignore the capability handshake and continue metering.
-      let currentLabel = "",
-        dubVolume = 0,
-        dubSocket = null,
-        dubStatus = "",
-        nextPing = 0;
-      function clearDub() {
-        try {
-          if (dubSocket?.readyState === 1) dubSocket.send("x");
-        } catch {}
-        dubSocket = null;
-        dubStatus = "";
-        if (button.dataset) delete button.dataset.dub;
-        if (on) state(currentLabel);
-        nextPing = 0;
-      }
-      function driveDub(now) {
-        const player = S.Player;
-        if (!player || typeof socket === "undefined") return;
-        let audible = false,
-          volume = 0;
-        try {
-          volume = Math.round(100 * player.getVolume());
-          audible =
-            volume > 0 && volume <= 100 && !player.getMute?.() && player.data?.is_local !== false;
-        } catch {}
-        if (!audible || !socket?.prismDub || socket.readyState !== 1) {
-          if (dubSocket) clearDub();
-          return;
-        }
-        if (dubSocket !== socket || volume < dubVolume - 12) {
-          clearDub();
-          dubSocket = socket;
-        }
-        if (now >= nextPing) {
-          try {
-            dubVolume = volume;
-            socket.send("a" + volume);
-            nextPing = now + 400;
-          } catch {
-            clearDub();
-          }
-        }
-      }
-      function cueDub(kind, step) {
-        if (!dubSocket || dubStatus !== "live") return;
-        try {
-          dubSocket.send(kind + Math.round(Math.min(900, Math.max(280, step * 1000))));
-        } catch {
-          clearDub();
-        }
-      }
-      function statusDub(value) {
-        if (!on || !dubSocket || !["starting", "silent", "live", "off"].includes(value)) return;
-        dubStatus = value;
-        button.dataset.dub = value;
-        state(currentLabel);
-        if (value === "off")
-          S.showNotification?.("Spotify audio unavailable · Surprise is using your bass profile only");
-      }
-      // Preserve a custom bass-forward curve, including its exact mids and highs.
-      // Otherwise use the six-band reference once for the entire session.
-      const heavy = [9.6, 9.6, 9.6, -6.7, -1.9, -9.5];
-      function isBassProfile([sub, bass, body, mid, presence, air]) {
-        const low = (sub + bass) / 2;
-        return low >= 4 && Math.min(sub, bass) >= 2 && low - (mid + presence + air) / 3 >= 3;
-      }
-      const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-      function state(label) {
-        currentLabel = label;
-        button.setAttribute("aria-pressed", String(on));
-        button.title =
-          label + (on ? (dubStatus === "live" ? " · Song FX live" : " · Bass profile only") : "");
-        button.setAttribute("aria-label", "Surprise · " + label);
-      }
-      const offLabel =
-        "Heavy bass + Spotify repeats on default Windows output · start low · temporarily changes EQ";
-      state(offLabel);
-      function warn(message) {
-        state(message);
-        S.showNotification?.(message, true);
-      }
-      function enabled() {
-        return new Promise((resolve, reject) => {
-          let cancel;
-          const timer = setTimeout(() => {
-            if (typeof cancel === "function") cancel();
-            reject(Error("EQ timeout"));
-          }, 2000);
-          cancel = api.subscribeToEnabledState((value) => {
-            if (typeof value !== "boolean") return;
-            clearTimeout(timer);
-            queueMicrotask(() => {
-              if (typeof cancel === "function") cancel();
-            });
-            resolve(value);
-          });
-        });
-      }
-      const device = () => api?.gains?.resolvedDeviceId ?? null;
-      async function read() {
+    // Recover a temporary EQ left behind if an older session ended during an update.
+    async function recoverLegacyEQ() {
+      const key = "prism-surprise-eq-v1";
+      const raw = localStorage.getItem(key);
+      if (!raw) return;
+      const saved = JSON.parse(raw),
         api = S.Platform?.EqualizerAPI;
-        if (!api?.isSupported() || !api.setFilterGain || !api.setEnabledState)
-          throw Error("EQ unavailable");
-        const active = await enabled();
-        for (let i = 0; i < 20; i++) {
-          const list = await api.getFilters();
-          if (api.state?.initialized === false) {
-            await sleep(75);
-            continue;
-          }
-          const bands = frequencies.map((f) => list.find((b) => b.frequency === f));
-          if (bands.some((b) => !b?.key || !Number.isFinite(b.gain) || Math.abs(b.gain) > 12))
-            throw Error("Unknown EQ layout");
-          return {
-            active,
-            device: device(),
-            keys: bands.map((b) => b.key),
-            gains: bands.map((b) => b.gain),
-          };
-        }
-        throw Error("EQ not ready");
-      }
-      function persist() {
-        localStorage.setItem(storage, JSON.stringify(session));
-      }
-      async function write(target) {
-        if (session.device !== device()) throw Error("Playback device changed");
-        const tasks = [];
-        for (let i = 0; i < target.length; i++) {
-          if (Math.abs(session.last[i] - target[i]) < 0.00001) continue;
-          tasks.push(Promise.resolve().then(() => api.setFilterGain(session.keys[i], target[i])));
-        }
-        const result = await Promise.allSettled(tasks);
-        if (result.some((r) => r.status === "rejected")) throw Error("EQ write failed");
-      }
-      async function restore() {
-        const saved = session || JSON.parse(localStorage.getItem(storage) || "null");
-        if (!saved) return;
-        if (saved.untouched) {
-          session = null;
-          return;
-        }
-        const current = await read();
-        if (saved.device !== current.device) {
-          session = null;
-          warn("Surprise off · reconnect the previous Spotify device and click Surprise to restore EQ");
-          return;
-        }
-        if (
-          !Array.isArray(saved.gains) ||
-          saved.gains.length !== 6 ||
-          saved.gains.some((g) => !Number.isFinite(g) || Math.abs(g) > 12) ||
-          typeof saved.active !== "boolean" ||
-          current.keys.some((k, i) => k !== saved.keys[i])
+      if (
+        !api?.isSupported?.() ||
+        !Array.isArray(saved.gains) ||
+        saved.gains.length !== 6 ||
+        !Array.isArray(saved.keys) ||
+        saved.keys.length !== 6 ||
+        typeof saved.active !== "boolean" ||
+        !saved.gains.every((g) => Number.isFinite(g) && Math.abs(g) <= 12)
+      )
+        return;
+      const list = await api.getFilters();
+      const matchesDevice = () => saved.device === (api.gains?.resolvedDeviceId ?? null);
+      if (!matchesDevice() || api.state?.initialized === false || localStorage.getItem(key) !== raw)
+        return;
+      const bands = [60, 150, 400, 1000, 2400, 15000].map((f) => list.find((b) => b.frequency === f));
+      if (bands.some((b, i) => !b?.key || b.key !== saved.keys[i] || !Number.isFinite(b.gain))) return;
+      const matches = (v, g) => Number.isFinite(v) && Math.abs(v - g) < 0.02;
+      // Leave manual changes alone, including the enabled switch.
+      if (
+        !bands.every((b, i) =>
+          [saved.gains[i], saved.next?.[i], saved.last?.[i]].some((g) => matches(g, b.gain)),
         )
-          throw Error("Invalid EQ backup");
-        // Preserve independent edits made during playback, including after an interruption.
-        const gains = saved.gains.map((g, i) =>
-          ![saved.last?.[i], saved.next?.[i]].some((v) => Math.abs(v - current.gains[i]) < 0.02)
-            ? current.gains[i]
-            : g,
-        );
-        session = { ...saved, last: current.gains };
-        if (!saved.active && gains.every((g, i) => g === saved.gains[i]))
-          await api.setEnabledState(false);
-        await write(gains);
-        localStorage.removeItem(storage);
-        session = null;
+      )
+        return;
+      if (!saved.active) await api.setEnabledState(false);
+      for (const [i, band] of bands.entries()) {
+        if (!matchesDevice()) return;
+        if (!matches(saved.gains[i], band.gain)) await api.setFilterGain(band.key, saved.gains[i]);
       }
-      async function stop(error = false) {
-        clearDub();
-        revision++;
-        on = false;
-        state(offLabel);
-        if (pending) return;
-        pending = true;
-        button.disabled = true;
-        try {
-          await restore();
-          if (error) warn("Surprise stopped · Spotify EQ unavailable");
-        } catch {
-          warn("Could not restore Spotify EQ · click Surprise to retry");
-        } finally {
-          pending = false;
-          button.disabled = false;
-        }
-      }
-      async function start() {
-        if (pending) return;
-        if (session || localStorage.getItem(storage)) return stop();
-        pending = true;
-        button.disabled = true;
-        const token = ++revision;
-        try {
-          const original = await read();
-          if (token !== revision || el.hidden) return;
-          const target = isBassProfile(original.gains) ? original.gains : heavy;
-          session = {
-            ...original,
-            last: original.gains.slice(),
-            next: target,
-            untouched: original.active && target === original.gains,
-          };
-          if (!session.untouched) {
-            persist();
-            if (target !== original.gains) await write(target);
-            if (!original.active && token === revision && !el.hidden) await api.setEnabledState(true);
-          }
-          if (token !== revision || el.hidden) {
-            await restore();
-            return;
-          }
-          trackId = null;
-          previous = -1;
-          on = true;
-          state("On · listening for the beat");
-        } catch {
-          if (session)
-            try {
-              await restore();
-            } catch {
-              warn("Check Spotify EQ · click Surprise to retry");
-              return;
-            }
-          warn("Surprise needs Spotify desktop EQ on this device");
-        } finally {
-          if (!on) clearDub();
-          pending = false;
-          button.disabled = false;
-        }
-      }
-      button.onclick = () => {
-        wake();
-        if (on) void stop();
-        else void start();
-      };
-      if (localStorage.getItem(storage)) void stop();
-      window.addEventListener("pagehide", () => {
-        if (on || pending) void stop();
-      });
-      function tick(id, t, now, playing, live, seq, beat, bass, high, hit, drop, level) {
-        if (!on) return;
-        if (session.device !== device()) {
-          void stop();
-          return;
-        }
-        if (!playing || !id) {
-          if (previous >= 0) clearDub();
-          previous = -1;
-          return;
-        }
-        if (trackId !== id || previous < 0 || t < previous - 0.12 || t > previous + 0.65) {
-          clearDub();
-          trackId = id;
-          period = 0.5;
-          lastBeat = -Infinity;
-          count = lastHit = 0;
-          serial = seq;
-        }
-        if (id.startsWith("spotify:track:")) driveDub(now);
-        else if (dubSocket) clearDub();
-        previous = t;
-        const edge = beat
-          ? beat.start > lastBeat + 0.18
-          : live &&
-            (seq !== serial || (hit > 0.69 && lastHit < 0.45)) &&
-            t - lastBeat > Math.max(0.26, period * 0.64);
-        serial = seq;
-        lastHit = hit;
-        if (edge) {
-          const time = beat ? beat.start : t,
-            interval = time - lastBeat;
-          if (beat?.duration >= 0.28 && beat.duration <= 0.9) period = beat.duration;
-          else if (interval >= 0.28 && interval <= 0.9) period += 0.35 * (interval - period);
-          if (interval > 1.8) count = 0;
-          lastBeat = time;
-          count++;
-        }
-        // Let the song's own downbeat land. Only the delay return moves;
-        // no oscillator, playback-rate change or EQ automation.
-        if (!edge || level <= 0.06 || dubStatus !== "live" || drop > 0.42) return;
-        const phase = (count - 1) % 16;
-        if (phase === 2 || phase === 10) cueDub("e", period);
-        if (phase === 7 || phase === 15) cueDub("r", period);
-      }
-      return {
-        tick,
-        statusDub,
-        close() {
-          if (on || pending) void stop();
-        },
-      };
+      if (localStorage.getItem(key) === raw) localStorage.removeItem(key);
     }
-    const surprise = makeSurprise();
+    recoverLegacyEQ().catch(() => {});
     let theme = localStorage.getItem("prism-season14");
     if (!["prism", "christmas", "newyear"].includes(theme)) theme = "prism";
     function selectTheme(value) {
@@ -4115,7 +3819,6 @@ THE SOFTWARE.
       if (signal.textContent !== name) signal.textContent = name;
       signal.classList.toggle("live", live);
       signal.style.setProperty("--pulse", 0.2 + 0.8 * bass);
-      surprise.tick(uri, t, now, playing, live, levels.seq, beat, bass, high, hit, drop, level);
       controls(playing, t, now);
       if (theme === "newyear" && dialSecond !== Math.floor(Date.now() / 1000)) {
         dialSecond = Math.floor(Date.now() / 1000);
@@ -4352,7 +4055,6 @@ THE SOFTWARE.
         disconnect();
         retry = 0;
         el.hidden = true;
-        surprise.close();
         painter.stop();
         cancelAnimationFrame(frame);
         if (document.fullscreenElement === el) document.exitFullscreen().catch(() => {});
@@ -4485,7 +4187,6 @@ THE SOFTWARE.
         // A successful in-place update keeps the library connection alive.
         // Only reload after this UI actually observed installation finish.
         if (was === "installing" && state === "current") {
-          surprise.close();
           window.location.reload();
           return;
         }
@@ -4517,7 +4218,7 @@ THE SOFTWARE.
           item.action.disabled =
             !canInstall && !(item === settings && ["current", "offline"].includes(state));
           item.label.textContent =
-            (item === settings && !version ? "Prism 16.7 · " : "") +
+            (item === settings && !version ? "Prism 16.8 · " : "") +
             labels[state] +
             (canInstall && item !== bar ? " " + version : "");
         }
