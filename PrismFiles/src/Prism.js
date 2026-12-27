@@ -3786,6 +3786,21 @@ THE SOFTWARE.
       if (e.target === rest && !resting) el.classList.remove("from-rest");
     });
     const restTitle = rest.querySelector(".rest-title");
+    const resumed = document.createElement("div");
+    resumed.className = "prism-resumed";
+    resumed.setAttribute("aria-hidden", "true");
+    resumed.innerHTML =
+      '<svg viewBox="0 0 48 56" width="100%" height="100%"><defs><linearGradient id="prism-play-fill" x2="0.35" y2="1"><stop stop-color="rgb(var(--ice))"/><stop offset="1" stop-color="rgb(var(--ink))"/></linearGradient></defs><path fill="url(#prism-play-fill)" d="M3 5Q3 0 8 3L45 25Q49 28 45 31L8 53Q3 56 3 51Z"/></svg>';
+    el.append(resumed);
+    let playFlash;
+    function showResume() {
+      const box = rest.querySelector(".rest-bars").getBoundingClientRect();
+      resumed.style.left = box.left + box.width / 2 + "px";
+      resumed.style.top = box.top + box.height / 2 + "px";
+      playFlash = resumed.animate([{ opacity: 1 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }], {
+        duration: 1000,
+      });
+    }
     let pausedAt = null,
       resting = false;
     function pauseScreen(requested, now) {
@@ -3850,6 +3865,8 @@ THE SOFTWARE.
 #prism.at-rest .halo{left:50%;top:34%;width:min(55vw,34vh);height:min(55vw,34vh)}
 #prism .rest-stack{left:7%;right:7%;top:67%}
 }
+#prism .prism-resumed{position:absolute;z-index:3;opacity:0;pointer-events:none;width:4.8vmin;height:5.6vmin;transform:translate(-50%,-50%) skewX(-10deg);filter:drop-shadow(0 2px 3px #0009) drop-shadow(0 0 1vmin rgba(var(--ice),.5))}
+#prism.from-rest .rest-bars{visibility:hidden}
 #prism .prism-volume-toast{position:absolute;left:50%;top:14%;z-index:12;pointer-events:none;display:flex;align-items:center;gap:13px;color:rgb(var(--ice));padding:12px 18px;border-radius:32px;border:1px solid rgba(var(--ice),.38);background:linear-gradient(115deg,rgba(var(--ink),.24),transparent),#090b16eb;box-shadow:0 6px 26px #0005;opacity:0;transform:translate(-50%,-6px);transition:opacity .16s,transform .16s}
 #prism .prism-volume-toast.show{opacity:1;transform:translate(-50%,0)}
 #prism .prism-volume-toast div{background:#ffffff28;height:6px;width:min(28vw,124px);border-radius:8px}
@@ -4257,6 +4274,8 @@ THE SOFTWARE.
       const wasResting = resting;
       pauseScreen(requested, now);
       if (wasResting !== resting) {
+        playFlash?.cancel();
+        if (requested) showResume();
         el.classList.toggle("at-rest", resting);
         el.classList.toggle("from-rest", !resting);
       }
@@ -4600,6 +4619,7 @@ THE SOFTWARE.
         disconnect();
         retry = 0;
         el.hidden = true;
+        playFlash?.cancel();
         pauseScreen(true, 0);
         toast.classList.remove("show");
         el.classList.remove("at-rest", "from-rest");
@@ -4786,7 +4806,7 @@ THE SOFTWARE.
           item.action.disabled =
             !canInstall && !(item === settings && ["current", "offline"].includes(state));
           item.label.textContent =
-            (item === settings && !version ? "Prism 16.15 · " : "") +
+            (item === settings && !version ? "Prism 16.16 · " : "") +
             labels[state] +
             (canInstall && item !== bar ? " " + version : "");
         }
