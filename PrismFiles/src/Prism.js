@@ -3951,13 +3951,14 @@ THE SOFTWARE.
     }
     layout();
     function cutTo(name, impact, hit, t, bass, drop, period) {
+      const activeLook = currentLook();
       const next = resting
         ? "sleeve"
-        : view === "Auto"
+        : activeLook === "Auto"
           ? name
-          : view === "Waves"
+          : activeLook === "Waves"
             ? "flight"
-            : view.toLowerCase();
+            : activeLook.toLowerCase();
       if (theme !== "prism") {
         if (sceneName !== next) lastDraw = -1;
         sceneName = next;
@@ -4506,7 +4507,7 @@ THE SOFTWARE.
         hit,
         drop,
         level,
-        sleeve: theme === "prism" && view === "Auto" && (resting || wasResting),
+        sleeve: theme === "prism" && currentLook() === "Auto" && (resting || wasResting),
         grid: beat?.start,
         playing,
         soft,
@@ -4640,7 +4641,7 @@ THE SOFTWARE.
     q(".prefs").onclick = () => menu(panel.hidden);
     let tap = null;
     const controlsSelector =
-      "button,input,select,textarea,label,a,footer,.options,.prism-release,[role=button],.sync,.mode";
+      "button,input,select,textarea,label,a,footer,.options,.creator-tools,.prism-release,[role=button],.sync,.mode";
     el.addEventListener("click", (e) => {
       const start = tap;
       tap = null;
@@ -4672,8 +4673,164 @@ THE SOFTWARE.
     portrait.hidden = true;
     const promo = document.createElement("div");
     promo.className = "creator-copy";
-    promo.innerHTML =
-      "<div>I made Spotify lyrics<br>look like <em>this.</em></div><div>Free on GitHub<span>prism.macroworks.co.uk</span></div>";
+    // created by prism.macroworks.co.uk
+    /* GitHub mark from Primer Octicons (mark-github-16.svg)
+MIT License
+
+Copyright (c) 2026 GitHub Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+    */
+    promo.innerHTML = `
+      <div class="creator-top">
+        <div class="creator-mark">PRISM</div>
+        <div class="creator-head"><div></div><em></em></div>
+      </div>
+      <div class="creator-bottom">
+        <div class="creator-github"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.766 11.328c-2.063-.25-3.516-1.734-3.516-3.656 0-.781.281-1.625.75-2.188-.203-.515-.172-1.609.063-2.062.625-.078 1.468.25 1.968.703.594-.187 1.219-.281 1.985-.281.765 0 1.39.094 1.953.265.484-.437 1.344-.765 1.969-.687.218.422.25 1.515.046 2.047.5.593.766 1.39.766 2.203 0 1.922-1.453 3.375-3.547 3.64.531.344.89 1.094.89 1.954v1.625c0 .468.391.734.86.547C13.781 14.359 16 11.53 16 8.03 16 3.61 12.406 0 7.984 0 3.563 0 0 3.61 0 8.031a7.88 7.88 0 0 0 5.172 7.422c.422.156.828-.125.828-.547v-1.25c-.219.094-.5.156-.75.156-1.031 0-1.64-.562-2.078-1.609-.172-.422-.36-.672-.719-.719-.187-.015-.25-.093-.25-.187 0-.188.313-.328.625-.328.453 0 .844.281 1.25.86.313.452.64.655 1.031.655s.641-.14 1-.5c.266-.265.47-.5.657-.656"/></svg>Free on GitHub</div>
+        <div class="creator-site">prism.macroworks.co.uk</div>
+      </div>`;
+    const creatorDefaults = {
+      line: true,
+      mark: true,
+      headline: true,
+      github: true,
+      site: true,
+      first: "I gave Spotify",
+      second: "3D lyrics.",
+      accent: "Ice",
+      look: "",
+    };
+    const creatorColors = {
+      Ice: "#91ecff",
+      Album: "color-mix(in srgb, rgb(var(--ice)) 74%, white)",
+      Lilac: "#d0b8ff",
+      Mint: "#8affd4",
+      White: "#fff",
+    };
+    const creatorKey = "prism-creator-options";
+    const creatorOptions = { ...creatorDefaults };
+    try {
+      const saved = JSON.parse(localStorage.getItem(creatorKey));
+      for (const key of Object.keys(creatorDefaults)) {
+        if (typeof saved?.[key] === typeof creatorDefaults[key])
+          creatorOptions[key] = typeof saved[key] === "string" ? saved[key].slice(0, 32) : saved[key];
+      }
+    } catch {}
+    if (!views.includes(creatorOptions.look)) creatorOptions.look = "";
+    if (!Object.hasOwn(creatorColors, creatorOptions.accent)) creatorOptions.accent = "Ice";
+    const overlays = document.createElement("div"),
+      stylePanel = document.createElement("div");
+    overlays.className = "creator-tools creator-left";
+    stylePanel.className = "creator-tools creator-right";
+    overlays.innerHTML =
+      '<div class="creator-eyebrow">CREATOR MODE</div><div class="creator-label">Overlays</div>';
+    stylePanel.innerHTML =
+      '<div class="creator-eyebrow">9:16 &nbsp; / &nbsp; 1080 × 1920</div><div class="creator-label">Style</div>';
+    el.append(overlays, stylePanel);
+    const creatorFields = {};
+    function creatorField(key, label, choices) {
+      const check = typeof creatorDefaults[key] === "boolean";
+      const row = document.createElement("label"),
+        field = document.createElement(choices ? "select" : "input");
+      row.textContent = label;
+      field.name = key;
+      creatorFields[key] = field;
+      if (choices) {
+        for (const [value, text] of choices) {
+          const option = document.createElement("option");
+          option.value = value;
+          option.textContent = text;
+          field.append(option);
+        }
+      } else if (check) field.type = "checkbox";
+      else {
+        field.type = "text";
+        field.maxLength = 32;
+        field.spellcheck = false;
+        field.onkeydown = (e) => {
+          if (e.key === "Enter" && !e.isComposing) {
+            e.preventDefault();
+            field.blur();
+          }
+        };
+      }
+      field.addEventListener(check || choices ? "change" : "input", () => {
+        creatorOptions[key] = check ? field.checked : field.value;
+        if (choices || check) field.blur();
+        refreshCreator(true);
+      });
+      row.append(field);
+      (check ? overlays : stylePanel).append(row);
+    }
+    for (const [key, label] of [
+      ["line", "Full lyric line"],
+      ["mark", "Prism logo"],
+      ["headline", "Headline"],
+      ["github", "GitHub badge"],
+      ["site", "Website link"],
+    ])
+      creatorField(key, label);
+    creatorField("first", "Headline");
+    creatorField("second", "Accent line");
+    creatorField(
+      "accent",
+      "Colour",
+      Object.keys(creatorColors).map((name) => [name, name]),
+    );
+    creatorField("look", "Effect", [["", "Use current look"], ...views.map((name) => [name, name])]);
+    const resetCreator = document.createElement("button");
+    resetCreator.textContent = "Reset Creator settings";
+    resetCreator.onclick = () => {
+      Object.assign(creatorOptions, creatorDefaults);
+      refreshCreator(true);
+    };
+    overlays.append(resetCreator);
+    function refreshCreator(save = false) {
+      const o = creatorOptions;
+      for (const [key, field] of Object.entries(creatorFields)) {
+        if (field.type === "checkbox") field.checked = o[key];
+        else if (field.value !== o[key]) field.value = o[key];
+      }
+      for (const key of ["mark", "github", "site"])
+        promo.querySelector(".creator-" + key).hidden = !o[key];
+      portrait.classList.toggle("no-line", !o.line);
+      const head = promo.querySelector(".creator-head");
+      head.hidden = !o.headline;
+      promo.style.setProperty("--creator-accent", creatorColors[o.accent]);
+      for (const [index, copy] of [o.first, o.second].entries()) {
+        const node = head.children[index];
+        node.textContent = copy;
+        node.style.fontSize = (index ? 108 : 85) + "px";
+        if (creator && o.headline && node.scrollWidth > node.clientWidth && node.clientWidth) {
+          node.style.fontSize =
+            Math.floor(((index ? 108 : 85) * (node.clientWidth - 36)) / (node.scrollWidth - 36)) + "px";
+        }
+      }
+      if (save)
+        try {
+          localStorage.setItem(creatorKey, JSON.stringify(o));
+        } catch {}
+    }
+    function currentLook() {
+      return (creator && creatorOptions.look) || view;
+    }
     const leaveCreator = document.createElement("button");
     leaveCreator.className = "leave-creator";
     leaveCreator.textContent = "Exit Creator · C";
@@ -4706,6 +4863,7 @@ THE SOFTWARE.
           ),
         );
         portrait.append(...layers, promo);
+        refreshCreator();
         fitCreator();
       } else {
         promo.remove();
@@ -4727,12 +4885,37 @@ THE SOFTWARE.
 #prism.creator:not(.idle) .leave-creator:not([hidden]){position:absolute;display:block!important;top:18px;left:15px;z-index:12;padding:9px 13px;color:white;background:#161821;border:1px solid #ffffff32;border-radius:22px;font:600 13px Arial}
 #prism.creator :is(header,footer,.prism-brand,.prism-offline,.prism-release,.prism-resumed,.prism-volume-toast,.prism-fps){display:none!important}
 #prism .creator-frame{position:absolute;left:50%;top:50%;width:1080px;height:1920px;overflow:hidden;isolation:isolate;container-type:size;transform-origin:center;background:#050610}
-#prism .creator-copy{position:absolute;inset:0;z-index:20;pointer-events:none;font:900 76px/1.07 Arial,sans-serif;text-align:center;color:white;letter-spacing:-3.4px;text-shadow:0 4px 44px #030316}
-#prism .creator-copy div{position:absolute;left:4%;width:88%;top:16%}
-#prism .creator-copy em{color:#7ceaff}
-#prism .creator-copy div+div{top:73%;font-size:48px;letter-spacing:-1.4px}
-#prism .creator-copy span{display:block;color:#92ecff;font:600 32px Arial;letter-spacing:.2px;margin-top:14px}
-#prism.creator .creator-frame .scene{inset:0!important}
+#prism .creator-tools{display:none}
+#prism.creator{--gutter:calc((100vw - 56.25vh)/2);background:radial-gradient(ellipse at 50% 45%,#171a2c,#090a10 75%)!important}
+#prism.creator .creator-tools{position:absolute;z-index:14;top:50%;transform:translate(-50%,-50%);box-sizing:border-box;width:min(290px,calc(var(--gutter) - 36px));padding:clamp(16px,1.6vw,26px);max-height:calc(100vh - 126px);overflow-y:auto;color:#e5e7f2;background:linear-gradient(145deg,#191c28,#11131c);border:1px solid #ffffff17;box-shadow:0 24px 64px #0003;border-radius:22px;font:500 14px/1.4 "Segoe UI",sans-serif;text-align:left;cursor:auto}
+@media(min-aspect-ratio:10/9) and (min-width:760px){#prism.creator .creator-tools{display:block}}
+#prism.creator .creator-left{left:calc(var(--gutter)/2)}
+#prism.creator .creator-right{left:calc(100% - var(--gutter)/2)}
+#prism.creator .creator-eyebrow{font:750 10px/1.4 "Segoe UI",sans-serif;letter-spacing:1.7px;color:#9ce8ff}
+#prism.creator .creator-label{font:750 24px/1.3 "Segoe UI",sans-serif;color:white;letter-spacing:-.7px;margin:4px 0 18px}
+#prism.creator .creator-tools label{cursor:pointer;display:block}
+#prism.creator .creator-left label{display:flex;gap:10px;justify-content:space-between;align-items:center;min-height:45px;border-top:1px solid #ffffff12}
+#prism.creator .creator-tools input[type=checkbox]{appearance:auto;accent-color:#8be5ff;width:18px;height:18px;cursor:pointer;margin:0}
+#prism.creator .creator-right label{margin-top:12px;color:#bdc2d6;font-size:12px;font-weight:600}
+#prism.creator .creator-tools :is(input[type=text],select){display:block;box-sizing:border-box;width:100%;min-width:0;font:500 14px "Segoe UI",sans-serif;padding:9px 10px;background:#090b13;color:#fff;border:1px solid #ffffff24;border-radius:10px;margin-top:5px;color-scheme:dark;user-select:text}
+#prism.creator .creator-tools :focus-visible{outline:2px solid #92ecff;outline-offset:2px}
+#prism.creator .creator-tools button{width:100%;background:#ffffff0a;border:1px solid #ffffff1f;padding:10px 4px;font:600 12px "Segoe UI",sans-serif;color:#cdd2e5;border-radius:10px;margin-top:14px}
+#prism.creator .creator-tools button:hover{background:#ffffff19;color:white}
+#prism .creator-copy{position:absolute;inset:0;z-index:20;pointer-events:none;text-align:center;color:white;font-family:Arial,sans-serif;text-shadow:0 5px 26px #030316b0,0 1px 5px #03031688;background:linear-gradient(#06081752,transparent 28%,transparent 70%,#06081759)}
+#prism .creator-copy [hidden],#prism.creator .creator-frame.no-line .caption{display:none!important}
+#prism .creator-top,#prism .creator-bottom{position:absolute;left:6%;width:88%;display:flex;align-items:center;flex-direction:column}
+#prism .creator-top{top:7%;gap:31px}
+#prism .creator-mark{display:flex;align-items:center;gap:14px;font-size:32px;font-weight:900;line-height:1;letter-spacing:6px}
+#prism .creator-mark svg{width:56px;height:56px;filter:drop-shadow(0 4px 14px #0005)}
+#prism .creator-head{width:100%;line-height:1.02;letter-spacing:-.045em;font-weight:900;white-space:nowrap}
+#prism .creator-head div,#prism .creator-head em{display:block;letter-spacing:-.045em;padding:0 18px}
+#prism .creator-head em{color:var(--creator-accent);font-style:italic}
+#prism .creator-bottom{top:76%;gap:23px}
+#prism .creator-github{font-size:51px;font-weight:850;letter-spacing:-1.6px;line-height:1.1;display:flex;align-items:center;gap:18px}
+#prism .creator-github svg{width:61px;height:61px;fill:currentColor;filter:drop-shadow(0 3px 9px #0006)}
+#prism .creator-site{background:#080a16da;border:2px solid color-mix(in srgb,var(--creator-accent) 52%,transparent);border-radius:80px;padding:17px 40px 20px;color:var(--creator-accent);font:750 47px/1.12 Arial,sans-serif;letter-spacing:-1px;box-shadow:0 9px 36px #0003}
+#prism.creator .creator-frame .prism-count{top:3%!important}
+    #prism.creator .creator-frame .scene{inset:0!important}
 #prism.creator .creator-frame .line.phrase{width:76cqw!important;white-space:normal;text-wrap:balance;overflow-wrap:anywhere}
 #prism.creator .creator-frame .caption{box-sizing:border-box;top:61.8%!important;bottom:auto!important;left:7%!important;right:7%!important;width:auto!important;text-align:center;font:750 var(--creator-caption,38px)/1.24 Arial,sans-serif!important;white-space:normal;overflow-wrap:anywhere;text-wrap:balance;max-height:none;transform:none;padding:8px 12px}
 #prism.creator .creator-frame .line.phrase .hero:before,#prism.creator .creator-frame .line.phrase .hero:after{display:none!important}
@@ -5018,7 +5201,7 @@ THE SOFTWARE.
       "#prism .prism-offline:not([hidden]){position:absolute;z-index:10;top:1%;left:50%;transform:translateX(-50%);max-width:94%;width:max-content;text-align:center;background:#261c15f7;border:1px solid #ffbd6366;border-radius:16px;padding:4px 12px;font:600 clamp(10px,1vw,14px) system-ui;color:#ffdda5}";
     let disconnectedAt = Date.now();
     // created by prism.macroworks.co.uk
-    const releaseLabel = "Prism 16.21 · ",
+    const releaseLabel = "Prism 16.22 · ",
       releaseVersion = releaseLabel.split(" ")[1];
     // created by prism.macroworks.co.uk
     // Only a confirmed in-app update can arm this short-lived, single-use handoff.
@@ -5712,6 +5895,15 @@ THE SOFTWARE.
       "<span>prism.macroworks.co.uk</span>" +
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">\n <defs>\n  <linearGradient id="gem" x1="0" y1="0" x2="0.8" y2="1">\n   <stop stop-color="#9efffa"/><stop offset=".31" stop-color="#24ddfa"/><stop offset=".60" stop-color="#6782ff"/><stop offset="1" stop-color="#de42fa"/>\n  </linearGradient>\n  <clipPath id="face"><circle cx="128" cy="128" r="123"/></clipPath>\n </defs>\n <g clip-path="url(#face)">\n  <path fill="url(#gem)" d="M0 0H256V256H0Z"/>\n  <path fill="#feffff" opacity=".34" d="M-12 72 143 -20 57 91 0 153Z"/>\n  <path fill="#4c41dd" opacity=".38" d="M0 153 57 91 129 256H0Z"/>\n  <path fill="#55f9ff" opacity=".32" d="M57 91 140 -12 190 114 130 254Z"/>\n  <path fill="#f5cdff" opacity=".35" d="M140 -12 256 85 190 114Z"/>\n  <path fill="#601cdc" opacity=".36" d="M190 114 256 85 248 210 129 256Z"/>\n  <path fill="#f66aff" opacity=".55" d="M129 256 190 114 229 202Z"/>\n  <path fill="none" stroke="#f6ffff" stroke-width="2" opacity=".4" d="M4 155 138 -8 190 114 251 83M57 91 129 256 190 114"/>\n  <g fill="none" stroke-linecap="round" stroke="#0b0a29">\n   <path stroke-width="23" d="M48 92Q137 58 209 104"/>\n   <path stroke-width="20" d="M58 135Q128 109 193 146"/>\n   <path stroke-width="17" d="M69 175Q127 155 177 185"/>\n  </g>\n </g>\n <circle cx="128" cy="128" r="121" fill="none" stroke="#edffff" stroke-opacity=".37" stroke-width="3"/>\n</svg>';
     el.append(signature);
+    const creatorLogo = signature.querySelector("svg").cloneNode(true);
+    for (const node of creatorLogo.querySelectorAll("[id]")) node.id = "creator-" + node.id;
+    for (const node of creatorLogo.querySelectorAll("[fill],[clip-path]")) {
+      for (const attr of ["fill", "clip-path"]) {
+        const value = node.getAttribute(attr);
+        if (value?.startsWith("url(#")) node.setAttribute(attr, value.replace("url(#", "url(#creator-"));
+      }
+    }
+    promo.querySelector(".creator-mark").prepend(creatorLogo);
     css.textContent +=
       '\n#prism .prism-brand{display:flex;align-items:center;gap:9px;position:absolute;bottom:2.1%;right:2%;font:600 clamp(10px,.76vw,14px) system-ui;letter-spacing:.03em;color:#ffffffcd;z-index:5;text-shadow:0 1px 6px #000;pointer-events:none;transition:opacity .25s}\n#prism .prism-brand svg{width:clamp(26px,2.4vw,48px);height:auto;filter:drop-shadow(0 2px 8px #08092288)}\n#prism.idle .prism-brand{opacity:0}\n@media(max-width:1550px),(max-height:830px){#prism .prism-brand{bottom:.5%;font-size:10px}#prism .prism-brand svg{width:22px}}\n#prism canvas.prism-blend:not(.light){pointer-events:none;opacity:0;mix-blend-mode:normal;background:none;filter:none}\n#prism:not([data-theme=prism]) .prism-blend{display:none}\n#prism[data-theme=prism]{background:radial-gradient(ellipse at top left,rgba(var(--ice),.26),transparent 70%),radial-gradient(ellipse at bottom right,rgba(var(--ink),.38),transparent 70%),#0e0b21}\nhtml input.prism-skin{appearance:none!important;box-sizing:border-box;width:31px;height:17px;padding:2px;display:inline-flex;align-items:center;border-radius:20px;border:1px solid #ffffff45;background:#141928;cursor:pointer;transition:background .2s}\nhtml input.prism-skin:before{content:"";width:11px;height:11px;border-radius:50%;background:white;box-shadow:0 1px 3px #14102766;transition:transform .2s}\nhtml input.prism-skin:checked{background:linear-gradient(120deg,#35d4ec,#8063ff);box-shadow:0 0 10px #55baff5c}\nhtml input.prism-skin:checked:before{transform:translateX(14px)}\nhtml input.prism-skin:focus-visible{outline:2px solid #86dfff;outline-offset:2px}\n';
     css.textContent += `
