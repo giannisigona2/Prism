@@ -79,7 +79,7 @@ async function run(d, send) {
   }
   take(local(d));
   if (best?.source === "Local LRC") {
-    best.revision = 17;
+    best.revision = 18;
     if (latest.get(id) === d) write(best);
     show(best, true);
     return;
@@ -87,7 +87,7 @@ async function run(d, send) {
   if (best) {
     if (
       !d.force &&
-      best.revision === 17 &&
+      best.revision === 18 &&
       best.duration &&
       Date.now() - best.checked < (best.words && best.done === best.total ? 604800000 : 3600000)
     ) {
@@ -96,17 +96,27 @@ async function run(d, send) {
     }
     if (d.localOnly || !d.anchors) show(best);
   }
-  if (d.localOnly) {
-    if (!best) send({ id, token: d.token, op: "empty" });
-    return;
-  }
-  const { errors, best: result, conflict } = await lookup({ ...d, reference: best }, take);
+  if (d.localOnly) return;
+  const {
+    errors,
+    best: result,
+    conflict,
+  } = await lookup(
+    { ...d, reference: best },
+    take,
+    (r) => {
+      if (!best) show({ ...r, id });
+    },
+    (rows) => {
+      if (!best) send({ op: "lines", id, rows, token: d.token });
+    },
+  );
   if (conflict && best && best.source !== "Local LRC") {
     if (latest.get(id) === d) write({ ...best, rejected: true });
     best = null;
   }
   if (best && result) {
-    best.revision = 17;
+    best.revision = 18;
     best.checked = Date.now();
     if (latest.get(id) === d) write(best);
   }

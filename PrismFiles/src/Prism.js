@@ -263,6 +263,7 @@
 
       const key = (uri = item.uri);
       reference = null;
+      pendingCues = null;
       library10.syncCurrent();
       revision++;
       lastBurst = -Infinity;
@@ -307,7 +308,7 @@
         isrc: m.isrc,
         duration: durationMs() / 1000,
       });
-      if (!el.hidden) data(key);
+      data(key);
     }
     async function colors(key, id, url, rev) {
       try {
@@ -989,7 +990,8 @@ THE SOFTWARE.
       priority = 0;
     // Cross-check independent lyric timelines against Spotify's current recording.
     // created by prism.macroworks.co.uk
-    let reference = null;
+    let reference = null,
+      pendingCues = null;
     // created by prism.macroworks.co.uk
     function alignment(native, words) {
       const same = { bad: false, offset: 0 };
@@ -1003,7 +1005,11 @@ THE SOFTWARE.
         (_, i) => i >= 3 && diffs.slice(i - 3, i + 1).every((x) => Math.abs(x - offset) > 0.24),
       );
       if (stable && !sustained && size <= 5 && words[0].start + offset >= 0) {
-        return pairs.length >= 5 && size >= 0.135 ? { bad: false, offset } : same;
+        // Allow small corrections only with tightly clustered independent anchors.
+        const tight =
+          pairs.length >= 7 &&
+          diffs.filter((x) => Math.abs(x - offset) < 0.035).length >= 0.85 * pairs.length;
+        return pairs.length >= 5 && size >= (tight ? 0.055 : 0.135) ? { bad: false, offset } : same;
       }
       // Follow a changing clock only if adjacent, independent observations agree.
       // A discontinuity usually indicates a different edit, not a tempo change.
@@ -1155,38 +1161,71 @@ THE SOFTWARE.
         slots: r.slots?.map((w) => ({ ...w, start: move(w.start), end: move(w.end) })),
       }));
     }
-    function accept(key, rows, from, rank) {
-      if (uri !== key || !rows?.length) return;
-      if (from === "Spotify") {
-        reference = rows;
-        if (priority > 1.5 && priority < 4) {
-          const stored = library10.original(key);
-          if (!stored) return;
-          const prev = priority,
-            sourceBefore = source;
-          priority = 0;
-          accept(key, rows, from, rank);
-          accept(key, stored, sourceBefore, prev);
-          return;
-        }
-      } else if (reference && rank > 1.5 && rank < 4) {
-        const check = alignment(reference, rows);
-        if (check.bad) {
-          library10.flagMismatch(key);
-          return;
-        }
-        rows = retime(rows, check);
-      }
-      if (uri !== key || !rows?.length || rank <= priority) return;
-      rows = rows
-        .filter((r) => Number.isFinite(r.start) && r.start >= 0 && typeof r.text === "string")
-        .sort((a, b) => a.start - b.start);
-      if (!rows.some((r) => r.text.trim() && r.text !== "♪")) return;
+
+    // A late provider may improve the rest of a track. Never rewind the active
+    // phrase or permanently splice different sources into the seek timeline.
+    function activate(rows, from, rank) {
+      pendingCues = null;
       oldWord = undefined;
       priority = rank;
       lyrics = rows;
       source = from;
       oldRow = null;
+    }
+    function settleCues(time) {
+      if (pendingCues && (time >= pendingCues.boundary || time < pendingCues.since - 0.08)) {
+        const { rows, from, rank } = pendingCues;
+        activate(rows, from, rank);
+      }
+    }
+    function accept(key, rows, from, rank, refresh = false) {
+      if (uri !== key || !rows?.length) return;
+      if (rank < 4 && priority >= 4) return;
+      if (from === "Spotify") {
+        reference = rows;
+        if ((pendingCues?.rank ?? priority) > 1.5 && priority < 4) {
+          const stored = library10.original(key);
+          if (!stored) return;
+          accept(key, stored, pendingCues?.from ?? source, pendingCues?.rank ?? priority, true);
+          return;
+        }
+      } else if (reference && rank > 1.5 && rank < 4) {
+        const check = alignment(reference, rows);
+        if (check.bad) {
+          activate(reference, "Spotify", 1.5);
+          library10.flagMismatch(key);
+          return;
+        }
+        rows = retime(rows, check);
+      }
+      if (
+        uri !== key ||
+        !rows?.length ||
+        (!refresh && rank <= (pendingCues?.rank ?? priority)) ||
+        (refresh && priority >= 4)
+      )
+        return;
+      rows = rows
+        .filter((r) => Number.isFinite(r.start) && r.start >= 0 && typeof r.text === "string")
+        .sort((a, b) => a.start - b.start);
+      if (!rows.some((r) => r.text.trim() && r.text !== "♪")) return;
+      const time = transportClock.key === key ? transportClock.t : 0;
+      const current = at(lyrics, time),
+        incoming = at(rows, time);
+      if (!el.hidden && rank < 4 && current?.text && incoming && transportClock.running) {
+        const next = rows[rows.indexOf(incoming) + 1];
+        const end = current.end ?? lyrics[lyrics.indexOf(current) + 1]?.start;
+        if (
+          next &&
+          next.start - time < 12 &&
+          (end == null || time < end) &&
+          Math.abs(current.start - incoming.start) < 1.25
+        ) {
+          pendingCues = { rows, from, rank, boundary: next.start, since: time };
+          return;
+        }
+      }
+      activate(rows, from, rank);
     }
     const pick = document.createElement("input");
     pick.type = "file";
@@ -3388,8 +3427,8 @@ THE SOFTWARE.
         const elapsed = (now - c.now) / 1000;
         if (raw === c.raw) {
           observed = c.observed;
-          t = raw + Math.min(0.32, Math.max(0, (now - observed) / 1000));
-        } else if (raw > c.raw && Math.abs(raw - c.t - elapsed) < 0.085) {
+          t = Math.max(c.t, raw + Math.min(0.32, Math.max(0, (now - observed) / 1000)));
+        } else if (raw >= c.raw - 0.04 && raw >= c.t - 0.16 && raw <= c.t + elapsed + 0.085) {
           t = Math.max(c.t, raw);
         }
         if (Math.abs(t - c.t - elapsed) > 0.24) oldRow = null;
@@ -3542,6 +3581,7 @@ THE SOFTWARE.
         lastDraw = -1;
       }
       const vocalTime = t;
+      settleCues(t);
       const fx = director({
         uri,
         t,
@@ -3616,12 +3656,19 @@ THE SOFTWARE.
           if (Number.isFinite(fresh) && fresh >= vocalTime && fresh - vocalTime < 0.25)
             displayTime = fresh;
           else if (fresh === transportClock.raw)
-            displayTime += Math.min(0.04, (performance.now() - now) / 1000);
+            displayTime = Math.max(
+              displayTime,
+              Math.min(
+                transportClock.raw + 0.32,
+                displayTime + Math.min(0.04, (performance.now() - now) / 1000),
+              ),
+            );
         } catch {}
       }
       const forWords =
         badgeRows === lyrics ? badge.dataset.type === "words" : lyrics.some((r) => r.slots?.length);
       if (playing && forWords) displayTime += Math.min(0.014, dt * 0.55);
+      settleCues(displayTime);
       showWords(displayTime, fx.punch, fx.impact, w, h);
       if (playing && theme === "prism") wordWake(now, fx.impact, fx.punch);
       active = playing;
@@ -3927,7 +3974,7 @@ THE SOFTWARE.
           item.action.disabled =
             !canInstall && !(item === settings && ["current", "offline"].includes(state));
           item.label.textContent =
-            (item === settings && !version ? "Prism 15.8 · " : "") +
+            (item === settings && !version ? "Prism 16.0 · " : "") +
             labels[state] +
             (canInstall && item !== bar ? " " + version : "");
         }
@@ -3990,15 +4037,17 @@ THE SOFTWARE.
             : "Prism unavailable";
       }
       function apply(e) {
-        if (uri !== "spotify:track:" + e.id || !e.rows?.length) return;
+        if (uri !== "spotify:track:" + e.id) return;
         if (e.duration && durationMs() > 0 && Math.abs(durationMs() / 1000 - e.duration) > 2) return;
-        // The refreshed cache can win on timing even with the same provider score.
-        if (e.fresh && priority > 1.5 && priority < 4) {
-          priority = 0;
-          if (reference) accept(uri, reference, "Spotify", 1.5);
+        if (!e.rows?.length) {
+          if (e.lines) accept(uri, e.lines, "LRCLIB", 1);
+          return;
         }
+
+        // The refreshed cache can win on timing even with the same provider score.
+        const refresh = !!e.fresh;
         e.fresh = false;
-        accept(uri, e.rows, e.source, e.rank);
+        accept(uri, e.rows, e.source, e.rank, refresh);
       }
       function local(e) {
         const k = "spotify:track:" + e.id;
@@ -4035,6 +4084,7 @@ THE SOFTWARE.
           apply(old);
           return;
         }
+        if (old && !manual && old.rows) apply(old);
         const entry = { ...info, id, manual, token: ++serial };
         prepared.set(id, entry);
         if (prepared.size > 16)
@@ -4051,6 +4101,8 @@ THE SOFTWARE.
         }
         status.set(id, { status: "Checking…" });
         if (!info.duration || !info.title || !info.artist) {
+          if (!manual)
+            send({ op: "lookup", id, token: entry.token, localOnly: true, duration: info.duration });
           try {
             const track = await Promise.race([
               S.CosmosAsync.get("https://api.spotify.com/v1/tracks/" + id),
@@ -4121,6 +4173,11 @@ THE SOFTWARE.
               return;
             }
             if (!e || e.token !== d.token) return;
+            if (d.op === "lines") {
+              e.lines = d.rows;
+              if (uri === "spotify:track:" + d.id) accept(uri, d.rows, "LRCLIB", 1);
+              return;
+            }
             if (d.op === "result") {
               const { rows, ...brief } = d;
               if (!d.words || d.done !== d.total) {
@@ -4140,12 +4197,18 @@ THE SOFTWARE.
             } else if (d.op === "empty") {
               if (d.conflict) {
                 e.rows = null;
-                if (uri === "spotify:track:" + e.id && priority > 1.5 && priority < 4) {
+                if (
+                  uri === "spotify:track:" + e.id &&
+                  (pendingCues?.rank ?? priority) > 1.5 &&
+                  priority < 4
+                ) {
                   priority = 0;
+                  pendingCues = null;
                   lyrics = [];
                   source = "";
                   oldRow = null;
                   if (reference) accept(uri, reference, "Spotify", 1.5);
+                  else if (e.lines) accept(uri, e.lines, "LRCLIB", 1);
                 }
               }
               const statusText = d.conflict

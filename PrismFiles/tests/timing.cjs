@@ -224,3 +224,97 @@ test("a complete but discontinuous recording cannot outrank its line reference",
   const good = grade(guide, "exact", 85, 1);
   assert.equal(selectTimings([wrong, good], { duration: 85 }).source, "exact");
 });
+
+test("a clear word majority fixes different errors within a line without moving good words", () => {
+  const a = guide.map((r) => phrase(r.start, [0, 0.12, 0.36, 0.82, 1.02]));
+  const b = guide.map((r) => phrase(r.start, [0, 0.2, 0.365, 0.62, 1.02]));
+  const c = guide.map((r) => phrase(r.start, [0, 0.22, 0.35, 0.64, 1.02]));
+  const out = selectTimings([grade(a, "A", 85, 2), grade(b, "B", 85, 1), grade(c, "C", 85)], {
+    duration: 85,
+    anchors: clean,
+  });
+  assert.equal(out.rows.length, guide.length);
+  for (const [i, r] of out.rows.entries())
+    for (const [j, w] of r.slots.entries()) {
+      assert(Math.abs(w.start - guide[i].slots[j].start) < 0.001);
+      assert(w.end > w.start);
+    }
+  assert.deepEqual(out.originalRows, a);
+});
+test("a mirrored file cannot outvote the original or erase a unique delivery", () => {
+  const a = guide.map((r, i) => (i === 4 ? phrase(r.start, [0, 0.45, 0.65, 0.8, 1.2]) : r));
+  const out = selectTimings(
+    [grade(a, "A", 85, 2), grade(guide, "B", 85), grade(structuredClone(guide), "C", 85)],
+    { duration: 85, anchors: clean },
+  );
+  assert.deepEqual(out.rows[4], a[4]);
+});
+test("a consistent small offset is corrected only with enough precise anchors", () => {
+  const shifted = guide.map((r) => phrase(r.start + 0.08));
+  assert(Math.abs(alignment(clean, shifted).offset + 0.08) < 0.001);
+  assert.equal(alignment(clean.slice(0, 4), shifted).offset, 0);
+  const jitter = guide.map((r, i) => phrase(r.start + (i % 2 ? 0.13 : 0.03)));
+  assert.equal(alignment(clean, jitter).offset, 0);
+});
+test("mid-phrase data switches at the next line and seeking restores the new timeline", () => {
+  const player = Function(
+    "at",
+    "tokens",
+    `let uri="x",oldWord,oldRow,priority=0,lyrics=[],source="",pendingCues=null,reference=null,el={hidden:false},transportClock={key:"x",running:true,t:5.35};
+   ` +
+      section("function activate(", "const pick =") +
+      `
+   return {accept,settleCues,read:()=>({source,lyrics})}`,
+  )((rows, t) => rows.filter((r) => r.start <= t).at(-1), null);
+  player.accept("x", clean, "lines", 1);
+  player.accept("x", guide, "words", 3);
+  player.settleCues(8.99);
+  assert.equal(player.read().source, "lines");
+  player.settleCues(9);
+  assert.equal(player.read().source, "words");
+  player.accept("x", guide, "corrected", 3, true);
+  player.settleCues(2);
+  assert.equal(player.read().source, "corrected");
+  player.accept("other", clean, "stale", 4);
+  assert.equal(player.read().source, "corrected");
+});
+test("line-only fallback never fabricates words", async (t) => {
+  const { lookup } = require("../src/lookup.cjs");
+  const track = { title: "Fixture", artist: "Fixture", duration: 85, id: "a".repeat(22) };
+  const source = [
+    {
+      trackName: "Fixture",
+      artistName: "Fixture",
+      duration: 85,
+      syncedLyrics: "[00:02.000]Alpha beta\n[00:05.230]Gamma delta",
+    },
+  ];
+  t.mock.method(global, "fetch", async (url) =>
+    url.includes("/search?") ? new Response(JSON.stringify(source)) : new Response("", { status: 404 }),
+  );
+  let lines;
+  const { best } = await lookup(track, undefined, undefined, (rows) => (lines = rows));
+  assert.equal(best, null);
+  assert.equal(lines.length, 2);
+  assert.equal(lines[1].start, 5.23);
+  assert(!lines.some((r) => r.slots));
+});
+test("a slow provider never blocks an available first cue", async (t) => {
+  const { lookup } = require("../src/lookup.cjs");
+  let finish, first;
+  const slow = new Promise((resolve) => (finish = resolve));
+  t.mock.method(global, "fetch", async (url) =>
+    url.includes("amll")
+      ? new Response(
+          '<tt xmlns="http://www.w3.org/ns/ttml"><body><p><span begin="1s" end="2s">Alpha</span> <span begin="2s" end="3s">Beta</span></p></body></tt>',
+        )
+      : slow,
+  );
+  const task = lookup({ id: "b".repeat(22), duration: 90 }, undefined, (r) => {
+    first = r;
+  });
+  await new Promise((r) => setImmediate(r));
+  finish(new Response("", { status: 404 }));
+  assert.equal(first.words, 2);
+  assert.equal((await task).best.words, 2);
+});

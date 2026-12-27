@@ -225,7 +225,11 @@ function alignment(native, words) {
     (_, i) => i >= 3 && diffs.slice(i - 3, i + 1).every((x) => Math.abs(x - offset) > 0.24),
   );
   if (stable && !sustained && size <= 5 && words[0].start + offset >= 0) {
-    return pairs.length >= 5 && size >= 0.135 ? { bad: false, offset } : same;
+    // Allow small corrections only with tightly clustered independent anchors.
+    const tight =
+      pairs.length >= 7 &&
+      diffs.filter((x) => Math.abs(x - offset) < 0.035).length >= 0.85 * pairs.length;
+    return pairs.length >= 5 && size >= (tight ? 0.055 : 0.135) ? { bad: false, offset } : same;
   }
   // Follow a changing clock only if adjacent, independent observations agree.
   // A discontinuity usually indicates a different edit, not a tempo change.
@@ -404,7 +408,8 @@ function selectTimings(candidates, d) {
     if (check.bad) continue;
     const rows = retime(candidate.rows, check);
     if (rows !== candidate.rows && !grade(rows, candidate.source, d.duration)) continue;
-    const pairs = matchStarts(guide, rows).filter((p) => !p.j);
+    const matches = matchStarts(guide, rows);
+    const pairs = matches.filter((p) => !p.j);
     const sufficient = pairs.length >= Math.max(4, Math.min(rows.length, guide.length) * 0.4);
     const refs = new Map(sufficient ? pairs.map((p) => [p.row, p.line.start]) : []);
     const distance = sufficient ? median(pairs.map((p) => Math.abs(p.delta))) : 0;
@@ -413,94 +418,162 @@ function selectTimings(candidates, d) {
       candidate.score -
       2.5 * cost -
       (guide.length >= 6 ? (sufficient ? Math.min(5, distance * 6) : 3) : 0);
-    options.push({ candidate, rows, quality, refs });
+    const inside = new Map();
+    if (sufficient)
+      for (const p of matches)
+        if (p.j && Math.abs(p.delta) < 0.65 && tokens(p.line.text).length >= 3) {
+          if (!inside.has(p.row)) inside.set(p.row, new Map());
+          inside.get(p.row).set(p.j, p.line.start);
+        }
+    options.push({ candidate, rows, quality, refs, inside });
   }
   options.sort((a, b) => b.quality - a.quality);
   const main = options[0];
   if (!main) return null;
+  // Match only the SAME occurrence. A live singer can stretch a later chorus.
+  // A provider gets one vote per occurrence. Mirrors of identical data count once.
   const bank = new Map();
-  const keyOf = (row) => tokens(row.text).join(" ");
-  for (const o of options)
-    for (const row of o.rows) {
+  const keyOf = (r) => r.slots.map((s) => tokens(s.word).join("")).join(" ");
+  for (const option of options) {
+    for (const row of option.rows) {
       if (!row.slots?.length) continue;
       const key = keyOf(row);
       if (!bank.has(key)) bank.set(key, []);
-      bank.get(key).push({ row, cost: cadence(row), anchor: o.refs.get(row) });
+      bank.get(key).push({ row, option, anchor: option.refs.get(row), cost: cadence(row) });
     }
+  }
   const rows = main.rows.map((row, i) => {
     if (!row.slots?.length) return row;
     const ref = main.refs.get(row);
     const first = ref ?? row.start;
-    const repeats = bank.get(keyOf(row)).filter((x) => x.row.slots.length === row.slots.length);
-    const nearby = repeats.filter(
-      (x) => x.anchor === ref && Math.abs(x.row.start - first) < (ref == null ? 0.25 : 1.55),
-    );
+    const next = main.rows[i + 1]?.start ?? d.duration;
+    const prev = main.rows[i - 1]?.slots?.at(-1)?.start ?? main.rows[i - 1]?.start ?? -1;
+    const perSource = new Map(),
+      seen = new Set();
+    let pick = { row, cost: cadence(row) };
     const rating = (x) => x.cost + (ref == null ? 0 : Math.min(2, Math.abs(x.row.start - ref) * 3));
-    const base = { row, cost: cadence(row) };
-    let pick = base;
-    for (const x of nearby) if (rating(x) + 0.35 < rating(pick)) pick = x;
-    let start = pick.row.start;
-    // Repair isolated corrupt repeats using a real performance of the identical
-    // phrase. Require corroboration at separate times, not duplicate releases.
-    if (pick.cost >= 0.8 && row.slots.length >= 4 && ref != null) {
-      const clean = repeats.filter(
-        (x) => x.cost === 0 && x.anchor != null && Math.abs(x.anchor - first) > 1,
-      );
-      const spans = clean.map((x) => x.row.slots.at(-1).start - x.row.start);
-      const span = spans.length ? median(spans) : 0;
-      const similar = clean.filter((x, j) => Math.abs(spans[j] - span) < 0.32);
-      if (new Set(similar.map((x) => x.anchor)).size >= 3) {
-        const profile = row.slots.map((_, j) =>
-          median(similar.map((x) => x.row.slots[j].start - x.row.start)),
-        );
-        const error = (x) =>
-          Math.max(...x.row.slots.map((w, j) => Math.abs(w.start - x.row.start - profile[j])));
-        const model = similar.sort((a, b) => error(a) - error(b))[0];
-        if (error(model) < 0.23 && error(pick) > 0.52) {
-          pick = model;
-          start = ref;
+    for (const x of bank.get(keyOf(row))) {
+      const r = x.row;
+      if (x.option === main && r !== row) continue;
+      if (r.slots.length !== row.slots.length || r.start <= prev || r.slots.at(-1).start >= next)
+        continue;
+      if (x.anchor !== ref || Math.abs(r.start - first) > (ref == null ? 0.25 : 1.55)) continue;
+      if (rating(x) + 0.35 < rating(pick)) pick = x;
+      const name = x.option.candidate.source;
+      if (!perSource.has(name) || rating(x) < rating(perSource.get(name))) perSource.set(name, x);
+    }
+    const voters = [];
+    for (const { row: r } of perSource.values()) {
+      const signature = r.slots.map((w) => Math.round(1000 * w.start)).join(",");
+      if (seen.has(signature) || Math.abs(r.start - pick.row.start) > 0.18) continue;
+      seen.add(signature);
+      voters.push(r);
+    }
+    const base = pick.row;
+    const starts = base.slots.map((w) => w.start);
+    // If BOTH sources have a broken run, recover only the outlier onsets
+    // corroborated by three different occurrences. Never copy a whole chorus.
+    if (
+      ref != null &&
+      starts.length >= 4 &&
+      pick.cost >= 0.8 &&
+      bank
+        .get(keyOf(row))
+        .some(
+          (x) =>
+            x.row !== base &&
+            x.anchor === ref &&
+            x.cost >= 0.8 &&
+            Math.abs(x.row.slots[1].start - starts[1]) > 0.55,
+        )
+    ) {
+      const examples = new Map();
+      for (const x of bank.get(keyOf(row))) {
+        if (
+          x.anchor != null &&
+          x.cost === 0 &&
+          Math.abs(x.anchor - ref) > 1 &&
+          Math.abs(x.anchor - x.row.start) < 0.18 &&
+          x.row.slots.length === starts.length
+        )
+          examples.set(x.anchor, x.row);
+      }
+      if (examples.size >= 3) {
+        const all = Array.from(examples.values());
+        const span = (r) => r.slots.at(-1).start - r.start;
+        const middle = median(all.map(span));
+        const trusted = all.filter((r) => Math.abs(span(r) - middle) < 0.36);
+        if (trusted.length >= 3) {
+          const model = starts.map((_, j) => median(trusted.map((r) => r.slots[j].start - r.start)));
+          const votes = trusted.filter((r) =>
+            r.slots.every((w, j) => Math.abs(w.start - r.start - model[j]) < 0.235),
+          );
+          if (
+            votes.length >= Math.max(3, trusted.length * 0.55) &&
+            Math.abs(starts[1] - ref - model[1]) > 0.52 &&
+            ref > prev &&
+            ref + model.at(-1) < next
+          ) {
+            starts[0] = ref;
+            for (let j = 1; j < starts.length; j++)
+              if (Math.abs(starts[j] - ref - model[j]) > 0.24) starts[j] = ref + model[j];
+          }
         }
       }
     }
-    // An unusually long first word sometimes starts early while the rest of
-    // the phrase is correct. Trim that lead only with a matching line marker.
-    if (
-      pick === base &&
-      ref != null &&
-      ref - start > 0.24 &&
-      ref - start < 1.25 &&
-      base.cost >= 0.8 &&
-      row.slots[1].start - ref > 0.09 &&
-      row.slots[1].start - ref < 0.65 &&
-      row.slots[0].end > ref
-    ) {
-      return { ...row, start: ref, slots: [{ ...row.slots[0], start: ref }, ...row.slots.slice(1)] };
+    // Compare word starts separately. A majority must agree within 70 ms.
+    // With just two conflicting sources keep the stronger occurrence intact.
+    if (voters.length >= 3) {
+      for (let j = 1; j < starts.length; j++) {
+        const cues = voters.map((r) => r.slots[j].start).sort((a, b) => a - b);
+        let cluster = [];
+        for (const lo of cues) {
+          const group = cues.filter((x) => x >= lo && x - lo <= 0.07);
+          if (group.length > cluster.length) cluster = group;
+        }
+        if (cluster.length <= cues.length / 2) continue;
+        const t = median(cluster);
+        if (Math.abs(t - starts[j]) > 0.055 && t > starts[j - 1] + 0.025 && t < next) starts[j] = t;
+      }
     }
-    if (pick === base) return row;
-    const shift = start - pick.row.start;
-    const next = main.rows[i + 1]?.start ?? d.duration;
     if (
-      start < 0 ||
-      start <= (main.rows[i - 1]?.start ?? -1) ||
-      pick.row.slots.at(-1).start + shift >= next
+      ref != null &&
+      ref > prev &&
+      ref - starts[0] > 0.24 &&
+      ref - starts[0] < 1.25 &&
+      cadence(base) >= 0.8 &&
+      starts[1] - ref > 0.09 &&
+      starts[1] - ref < 0.9 &&
+      base.slots[0].end > ref
     )
-      return row;
-    const slots = pick.row.slots.map((w, j) => ({
-      ...w,
-      word: row.slots[j].word,
-      start: w.start + shift,
-      end: Math.min(next, w.end + shift),
-    }));
-    return { ...row, start, end: slots.at(-1).end, slots };
+      starts[0] = ref;
+    // When one provider merged two lines, the second line start gives us
+    // a word-level reference. Require an independent timing to corroborate it.
+    for (const [j, anchor] of main.inside.get(row) || []) {
+      if (Math.abs(anchor - starts[j]) < 0.09) continue;
+      const alt = voters.find((r) => Math.abs(r.slots[j].start - anchor) < 0.045);
+      if (alt && anchor > starts[j - 1] + 0.03 && anchor < (starts[j + 1] ?? next) - 0.03)
+        starts[j] = alt.slots[j].start;
+    }
+    if (starts.some((t, j) => j && t <= starts[j - 1])) return base;
+    if (base === row && starts.every((t, j) => t === row.slots[j].start)) return row;
+    const slots = base.slots.map((w, j) => {
+      const boundary = starts[j + 1] ?? next;
+      const joined = base.slots[j + 1] && Math.abs(w.end - base.slots[j + 1].start) < 0.035;
+      const end = joined ? boundary : Math.min(boundary, starts[j] + w.end - w.start);
+      return { ...w, word: row.slots[j].word, start: starts[j], end };
+    });
+    return { ...row, start: starts[0], end: slots.at(-1).end, slots };
   });
   const valid =
     rows.every((r, i) => !i || r.start > rows[i - 1].start) &&
     grade(rows, main.candidate.source, d.duration);
   const { guide: unused, ...result } = main.candidate;
-  return { ...result, rows: valid ? rows : main.rows };
+  return { ...result, originalRows: main.candidate.rows, rows: valid ? rows : main.rows };
 }
 
-async function lookup(d, onResult = () => {}) {
+async function lookup(d, onResult = () => {}, preview = () => {}, lines = () => {}) {
+  let offered = false;
   let errors = 0;
   const candidates = [],
     seen = new Map();
@@ -509,11 +582,20 @@ async function lookup(d, onResult = () => {}) {
     const signature = JSON.stringify(r.rows.map((row) => row.slots?.map((w) => w.start)));
     if (seen.has(signature)) {
       const prior = seen.get(signature);
-      if (!prior.guide?.length && r.guide?.length) prior.guide = r.guide;
+      const guide = prior.guide?.length ? prior.guide : r.guide;
+      if (r.score > prior.score) Object.assign(prior, r);
+      prior.guide = guide;
       return;
     }
     seen.set(signature, r);
     candidates.push(r);
+    if (!offered) {
+      const first = selectTimings([r], d);
+      if (first) {
+        offered = true;
+        preview(first);
+      }
+    }
   }
   const tries = [];
   tries.push(
@@ -539,14 +621,24 @@ async function lookup(d, onResult = () => {}) {
         const raw = await fetchText(url + "search?" + q, 6500000);
         if (!raw) return;
         const list = JSON.parse(raw)
-          .filter((x) => matches(d, x) && x.hasWordSync)
+          .filter((x) => matches(d, x))
           .sort((a, b) => Math.abs(d.duration - a.duration) - Math.abs(d.duration - b.duration));
+        const timed = list.find((x) => x.syncedLyrics);
+        const fallbackLines = () => {
+          if (timed) {
+            const fallback = parseLRC(timed.syncedLyrics, d.duration * 1000)
+              .filter((r) => r.start >= 0 && r.start < d.duration)
+              .map(({ start, text }) => ({ start, text }));
+            if (fallback.length && fallback.length <= 1800) lines(fallback);
+          }
+        };
         const files = new Set();
-        for (const x of list.slice(0, 12)) {
+        for (const x of list.filter((x) => x.hasWordSync).slice(0, 12)) {
           if (files.has(x.lyricsfile)) continue;
           files.add(x.lyricsfile);
           take(await lr(x, d));
         }
+        if (!offered) fallbackLines();
         if (!candidates.some((x) => x.source === "LRCLIB") && !d.anchors) {
           const hit = await fetchText(url + "get?" + q + "&duration=" + Math.round(d.duration));
           if (hit) {
@@ -565,19 +657,10 @@ async function lookup(d, onResult = () => {}) {
         take(grade(timedRows(p.karaoke), "lrc.red", d.duration, 1.5));
       })(),
     );
+  // Start the rate-limited track-ID request alongside the other providers.
+  tries.push(moreWords(d, d.reference).then(take));
   for (const r of await Promise.allSettled(tries)) if (r.status === "rejected") errors++;
-  let best = selectTimings(candidates, d);
-  if (
-    !best ||
-    candidates.every((c) => c.rows.filter((r) => cadence(r) >= 0.8).length > c.rows.length * 0.22)
-  ) {
-    try {
-      take(await moreWords(d, best || d.reference));
-      best = selectTimings(candidates, d);
-    } catch {
-      errors++;
-    }
-  }
+  const best = selectTimings(candidates, d);
   if (best) onResult(best);
   return { best, errors, conflict: !best && candidates.length > 0 };
 }
