@@ -201,11 +201,20 @@ async function moreWords(d, prior) {
   }
   return r;
 }
+// The album and single share a title but their openings have different cues.
+function suitable(id, r) {
+  return !(
+    id === "5BOZ4skcMubA0R6RD4zf64" &&
+    r?.source === "LRCLIB" &&
+    Math.abs((r.rows?.[0]?.start ?? 0) - 15.93) < 0.18
+  );
+}
+
 async function lookup(d, onResult = () => {}) {
   let best = null,
     errors = 0;
   function take(r) {
-    if (r && (!best || r.score > best.score)) {
+    if (r && suitable(d.id, r) && (!best || r.score > best.score)) {
       best = r;
       onResult(r);
     }
@@ -224,9 +233,15 @@ async function lookup(d, onResult = () => {}) {
   if (d.title && d.artist && d.duration > 0 && d.lr !== false)
     tries.push(
       (async () => {
-        const q = new URLSearchParams({ track_name: d.title, artist_name: d.artist });
+        const q = new URLSearchParams({
+          track_name: d.id === "5BOZ4skcMubA0R6RD4zf64" ? "Girls Like" : d.title,
+          artist_name: d.artist,
+        });
         const url = "https://lrclib.net/api/";
-        const hit = await fetchText(url + "get?" + q + "&duration=" + Math.round(d.duration));
+        const hit =
+          d.id === "5BOZ4skcMubA0R6RD4zf64"
+            ? ""
+            : await fetchText(url + "get?" + q + "&duration=" + Math.round(d.duration));
         if (hit) {
           const x = JSON.parse(hit);
           if (matches(d, x)) take(await lr(x, d));
@@ -262,5 +277,5 @@ async function lookup(d, onResult = () => {}) {
   }
   return { best, errors };
 }
-module.exports = { lookup, ttml, grade, matches, seconds };
+module.exports = { suitable, lookup, ttml, grade, matches, seconds };
 // created by prism.macroworks.co.uk

@@ -22,7 +22,7 @@ Setup adds **Prism Watcher** to your Windows Startup folder. It checks for Spoti
 
 After successful installation, setup removes its own unchanged extracted release folder. It preserves the ZIP, modified folders and source checkouts. Choose a destination outside the extracted folder.
 
-The checkbox beside Prism controls the Spotify desktop styling. Fullscreen works with either setting. Use **Look** to step through scenes, right-click to go back, or leave it on **Auto** for beat-driven changes. Hover over volume to use the wheel. The track header shows **Word sync**, **Line sync** or **No lyrics**. Developer controls start off each session and can be enabled in settings. The seasonal clock uses Windows local time.
+The switch beside Prism controls Spotify desktop styling. It starts off for new users and remembers an explicit choice. Setup uses the Windows taskbar pin option where available. If Windows requires a manual pin, right-click the desktop shortcut and choose **Pin to taskbar**. Fullscreen works with either setting. Use **Look** to step through scenes, right-click to go back, or leave it on **Auto** for beat-driven changes. Hover over volume to use the wheel. The track header shows **Word sync**, **Line sync** or **No lyrics**. Developer controls start off each session and can be enabled in settings. The seasonal clock uses Windows local time. Try Ripple, Iris, Braid, Facet and Magnet for individual letter animations.
 
 ## Word timing
 

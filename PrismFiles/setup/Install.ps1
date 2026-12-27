@@ -240,6 +240,27 @@ try {
     $shortcut.WorkingDirectory = $target
     $shortcut.IconLocation = "$target\assets\prism.ico,0"
     $shortcut.Save()
+    # created by prism.macroworks.co.uk
+    # Use only Explorer's offered shortcut actions. Never edit the Taskband registry.
+    $pinNote = ''
+    try {
+        $explorer = New-Object -ComObject Shell.Application
+        $folder = $explorer.NameSpace($desktop)
+        $entry = $folder.ParseName('Spotify + Prism.lnk')
+        $actions = @($entry.Verbs())
+        $pinned = $actions | Where-Object { $_.Name.Replace('&','').Trim() -eq 'Unpin from taskbar' }
+        if (!$pinned) {
+            $command = $actions | Where-Object { $_.Name.Replace('&','').Trim() -eq 'Pin to taskbar' } | Select-Object -First 1
+            if ($command) {
+                $command.DoIt()
+                Start-Sleep -Milliseconds 450
+                $pinned = $folder.ParseName('Spotify + Prism.lnk').Verbs() | Where-Object { $_.Name.Replace('&','').Trim() -eq 'Unpin from taskbar' }
+            }
+        }
+        if (!$pinned) { $pinNote = ' To pin Prism, right-click Spotify + Prism on the desktop, then choose Show more options and Pin to taskbar.' }
+    } catch { $pinNote = ' To pin Prism, right-click Spotify + Prism on the desktop and choose Pin to taskbar.' }
+
+
     $startup = [Environment]::GetFolderPath('Startup')
     $watch = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $startup 'Prism Watcher.lnk'))
     $watch.TargetPath = "$target\Prism.exe"
@@ -247,7 +268,7 @@ try {
     $watch.WorkingDirectory = $target
     $watch.Save()
     Start-Process -FilePath "$target\Prism.exe" -ArgumentList '--watch' -WorkingDirectory $target -WindowStyle Hidden
-    [Windows.Forms.MessageBox]::Show('Open Spotify normally. Click Prism in the playback bar for fullscreen. The Spotify + Prism desktop shortcut is a backup.','Prism installed') | Out-Null
+    [Windows.Forms.MessageBox]::Show('Open Spotify normally. Click Prism in the playback bar for fullscreen. The Spotify + Prism desktop shortcut is a backup.' + $pinNote,'Prism installed') | Out-Null
 } catch {
     if ($updating -and !$applied -and $changed.Count) {
         Restore-PrismUpdate

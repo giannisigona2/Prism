@@ -262,6 +262,7 @@
       if (uri === item.uri) return;
 
       const key = (uri = item.uri);
+      reference = null;
       library10.syncCurrent();
       revision++;
       lastBurst = -Infinity;
@@ -282,14 +283,6 @@
       qualityHold = prev + 700;
       for (const layer of [stage, cv, hero, cover, deck, shutter])
         layer.getAnimations().forEach((x) => x.cancel());
-      if (!el.hidden && !soft && theme === "prism")
-        cv.animate(
-          [
-            { transform: "perspective(900px) translateZ(155px) rotateZ(7deg)", opacity: 0.26 },
-            { transform: "none", opacity: 1 },
-          ],
-          { duration: 440, easing: "cubic-bezier(.13,.78,.25,1)" },
-        );
       priority = 0;
       source = "";
       loaded = null;
@@ -481,12 +474,13 @@
  col+=c*(lanes*.55+.07)*smoothstep(.03,.36,y);
  col+=mix(ink,ice,.5+.5*sin(q.x*5.+t))*fog(y-.065,.033)*(.35+.42*b);
  }else{
- // A tunnel of nested, twisting squares.
- for(int i=0;i<10;i++){
- float f=fract(float(i)/10.+t*.15);
- vec2 z=turn(1.72*f+t*.28+sin(f*6.28+t)*.17)*q;
- float border=max(abs(z.x),abs(z.y))-f*f*1.15;
- col+=mix(ice,ink,f)*fog(border,.003+f*.002)*(.5+h*.62)*smoothstep(.05,.32,f)*(1.-smoothstep(.83,1.,f));
+ // Petal-shaped lenses with diffracted rims.
+ for(int i=0;i<8;i++){
+ float f=fract(float(i)/8.+t*.1);
+ float angle=a+t*.14+f*.56;
+ float rim=r*(1.+.085*sin(5.*angle)+.046*cos(9.*angle-t*.53))-f*f*.96;
+ vec3 hue=mix(ice,ink,.5+.5*cos(angle*3.+f*5.));
+ col+=hue*(.21*fog(rim,.028)+.49*fog(rim,.0019)+.18*fog(rim+.013,.002))*(.64+h*.7)*smoothstep(.13,.39,f)*(1.-smoothstep(.86,1.,f));
  }
  }
  float streak=pow(max(0.,sin(a*69.+sin(a*12.+t)*3.)),32.);
@@ -992,7 +986,38 @@ THE SOFTWARE.
       priority = 0;
     // Cross-check independent lyric timelines against Spotify's current recording.
     // created by prism.macroworks.co.uk
+    let reference = null;
+    function conflictingLines(native, words) {
+      const clean = (x) => x.text.toLowerCase().replace(/[^\p{L}\d]/gu, "");
+      const byText = new Map(),
+        seen = new Set(),
+        errors = [];
+      for (const row of native) {
+        const key = clean(row);
+        byText.set(key, byText.has(key) ? null : row.start);
+      }
+      for (const row of words) {
+        const key = clean(row),
+          start = byText.get(key);
+        if (key.length < 6 || !Number.isFinite(start) || seen.has(key)) continue;
+        seen.add(key);
+        errors.push(Math.abs(start - row.start));
+      }
+      return errors.length >= 5 && errors.sort((a, b) => a - b)[Math.floor(errors.length / 2)] > 1.25;
+    }
     function accept(key, rows, from, rank) {
+      if (key === uri && key === "spotify:track:5BOZ4skcMubA0R6RD4zf64" && rows?.length) {
+        if (from === "Spotify") {
+          reference = rows;
+          if (priority > 1.5 && priority < 4 && conflictingLines(rows, lyrics)) {
+            priority = 0;
+            library10.flagMismatch(key);
+          }
+        } else if (reference && rank > 1.5 && rank < 4 && conflictingLines(reference, rows)) {
+          library10.flagMismatch(key);
+          return;
+        }
+      }
       if (uri !== key || !rows?.length || rank <= priority) return;
       rows = rows
         .filter((r) => Number.isFinite(r.start) && r.start >= 0 && typeof r.text === "string")
@@ -1468,22 +1493,171 @@ THE SOFTWARE.
 
     const depth = makeDepth(cv);
     const arena = makeArena(cv);
+    // created by prism.macroworks.co.uk
+    const kinetic = ["ripple", "iris", "braid", "facet", "magnet"];
+    function kineticFrame(c, { name, t, bass, hit, impact, a, b, soft, high }) {
+      const mode = kinetic.indexOf(name);
+      if (mode < 0) return false;
+      const { sin, cos, PI } = Math,
+        T = 2 * PI,
+        w = c.canvas.width,
+        h = c.canvas.height;
+      const p = soft ? 0 : Math.min(1, 0.5 * hit + 0.75 * impact),
+        u = t * (soft ? 0.08 : 1),
+        v = soft ? 0 : bass;
+      const tint = (i) => "rgb(" + (i % 2 ? a : b) + ")";
+      c.save();
+      try {
+        c.setTransform(1, 0, 0, 1, 0, 0);
+        c.clearRect(0, 0, w, h);
+        const fog = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.max(w, h) * 0.58);
+        fog.addColorStop(0, "#0a0618");
+        fog.addColorStop(0.64, "rgba(" + b + ",.32)");
+        fog.addColorStop(1, "rgba(" + a + ",.11)");
+        c.fillStyle = fog;
+        c.fillRect(0, 0, w, h);
+        c.translate(w / 2, h / 2);
+        c.scale(h, h);
+        c.rotate(0.11 * sin(u * 0.63));
+        c.globalCompositeOperation = "lighter";
+        const count = [25, 42, 18, 15, 33][mode];
+        for (let i = 0; i < count; i++) {
+          const q = i / count,
+            phase = T * q,
+            drift = (q + 0.18 * u) % 1;
+          c.beginPath();
+          for (let j = 0; j <= 88; j++) {
+            let x,
+              y,
+              z = 1;
+            const s = j / 88,
+              d = T * s,
+              spin = u * 0.64 + phase;
+            if (mode === 0) {
+              const r =
+                0.11 + drift * 0.9 + 0.042 * sin(7 * d - u * 2 + phase) + v * 0.05 * sin(d * 15 + u);
+              x = r * cos(d);
+              y = r * sin(d) * 0.74;
+              z = 1 + 0.23 * cos(d * 3 + u);
+            } else if (mode === 1) {
+              const r = 0.21 + s * 0.87 + p * 0.08,
+                theta = spin + s * s * 1.5 + 0.3 * sin(u + phase);
+              x = r * cos(theta);
+              y = r * sin(theta);
+              z = 1 + sin(theta * 3 + u) * 0.16;
+            } else if (mode === 2) {
+              const theta = d * 1.5 + u + phase * 0.44;
+              x = (s - 0.5) * 2.7;
+              y = (i % 2 ? 1 : -1) * (0.21 + sin(theta) * 0.16 + q * 0.1 + v * 0.04);
+              z = 1 + 0.36 * cos(theta);
+            } else if (mode === 3) {
+              const theta = d + spin * 0.26,
+                r = ((0.17 + 0.88 * drift) * 0.866) / cos(((d + PI / 6) % (PI / 3)) - PI / 6);
+              x = r * cos(theta);
+              y = r * sin(theta);
+              z = 1 + 0.25 * sin(theta * 2 + u);
+            } else {
+              const theta = d + phase * 0.7;
+              x = 0.76 * cos(theta);
+              y = (0.22 + q * 0.23) * sin(2 * theta + sin(u) * 0.75);
+              z = 1 + 0.32 * sin(3 * theta + spin);
+            }
+            const f = (1 + 0.12 * p) / z;
+            c.lineTo(x * f, y * f);
+          }
+          c.strokeStyle = tint(i);
+          c.globalAlpha = (0.19 + 0.3 * p) * (mode === 3 || mode === 0 ? sin(PI * drift) : 1);
+          c.lineWidth = 0.0014 + 0.0014 * high;
+          c.stroke();
+          if (i % 3 === 0) {
+            c.globalAlpha *= 0.23;
+            c.lineWidth = 0.012;
+            c.stroke();
+          }
+        }
+        for (let i = 1; i <= 115; i++) {
+          const r = 0.18 + ((i * 0.618 + u * 0.21) % 1) ** 2 * 0.98,
+            angle = i * 2.399 + u * 0.17 + mode * r;
+          c.fillStyle = i % 6 ? tint(i) : "#ffffff";
+          c.globalAlpha = 0.5 * r;
+          c.beginPath();
+          c.arc(cos(angle) * r, sin(angle) * r, (0.001 + high * 0.002) * r, 0, T);
+          c.fill();
+        }
+      } finally {
+        c.restore();
+      }
+      return true;
+    }
+    function typeMotion(node, word, scene, seconds) {
+      const n = kinetic.indexOf(scene);
+      if (
+        n < 0 ||
+        soft ||
+        theme !== "prism" ||
+        word.length > 24 ||
+        !/^[-\p{Script=Latin}0-9'’!?.,]+$/u.test(word)
+      )
+        return;
+      const chars = Array.from(word),
+        duration = Math.min(430, seconds * 850);
+      if (duration < 65) return;
+      node.replaceChildren(
+        ...chars.map((ch, i) => {
+          const part = document.createElement("span");
+          part.textContent = ch;
+          part.style.display = "inline-block";
+          const x = (i - (chars.length - 1) / 2) / Math.max(1, chars.length - 1),
+            side = i % 2 ? 1 : -1;
+          const start = [
+            "translateY(" + 0.24 * Math.sin(i * 1.6) + "em) rotate(" + side * 9 + "deg)",
+            "perspective(440px) rotateY(" + x * 125 + "deg) translateZ(34px)",
+            "translateY(" + side * 0.23 + "em) skewX(" + side * 17 + "deg)",
+            "perspective(530px) rotateX(" + side * 54 + "deg) rotateZ(" + x * 32 + "deg)",
+            "translateX(" + x * 0.64 + "em) scale(" + (0.72 + 0.42 * Math.cos(x * 5)) + ")",
+          ][n];
+          part.animate([{ transform: start }, { transform: "none" }], {
+            duration: duration * (0.66 + (0.34 * (i + 1)) / chars.length),
+            easing: "cubic-bezier(.15,.8,.23,1.18)",
+          });
+          return part;
+        }),
+      );
+    }
+    const dissolve = document.createElement("canvas");
+    dissolve.className = "prism-blend";
+    cv.after(dissolve);
+    function blendScene() {
+      if (!cv.width || !cv.height || soft || !sceneName || el.hidden || theme !== "prism") return;
+      dissolve.width = Math.min(1280, cv.width);
+      dissolve.height = Math.round((cv.height * dissolve.width) / cv.width);
+      const context = dissolve.getContext("2d");
+      context.drawImage(cv, 0, 0, dissolve.width, dissolve.height);
+      dissolve.getAnimations().forEach((x) => x.cancel());
+      dissolve.animate([{ opacity: 0.96 }, { opacity: 0 }], { duration: 350, easing: "ease-out" });
+    }
+
     function makeDirector() {
       const order = [
         "slipstream",
         "corona",
+        "iris",
         "sleeve",
         "helix",
+        "ripple",
         "canyon",
         "parallax",
         "shatter",
+        "facet",
         "loom",
         "poster",
+        "braid",
         "prism",
         "flight",
         "eclipse",
         "fold",
         "echo",
+        "magnet",
         "orbit",
       ];
       let key,
@@ -1523,7 +1697,7 @@ THE SOFTWARE.
         const thump = bass > 0.28 && bass > lastBass + 0.095 && bass > baseline * 1.32;
         const marker = grid != null && grid !== lastGrid && t - grid < 0.1;
         if (grid != null) lastGrid = grid;
-        const attack = t - lastAttack > 0.245 && (rising || thump || marker);
+        const attack = t - lastAttack > 0.17 && (live ? rising || (thump && hit > 0.1) : marker);
         const fresh = row !== priorLine && !!row;
         if (attack) {
           lastAttack = t;
@@ -1549,10 +1723,7 @@ THE SOFTWARE.
           scene = "supernova";
           count = 0;
           lastCut = t;
-        } else if (
-          scene === "supernova" &&
-          (soft || (elapsed > 1.8 && (attack || fresh)) || elapsed > 3.7)
-        ) {
+        } else if (scene === "supernova" && (soft || (elapsed > 1.8 && attack) || elapsed > 3.7)) {
           scene = "orbit";
           lastCut = t;
           count = 0;
@@ -1561,7 +1732,7 @@ THE SOFTWARE.
           ((attack &&
             elapsed > (soft ? 5 : 1.65) &&
             (count >= (soft ? 8 : 4) || fresh || elapsed > 3.8)) ||
-            (fresh && elapsed > (soft ? 7 : 4.5) && t - lastAttack > 1.3))
+            (!live && fresh && elapsed > (soft ? 7 : 4.5) && t - lastAttack > 1.3))
         ) {
           do {
             index = (index + 1) % order.length;
@@ -1583,6 +1754,11 @@ THE SOFTWARE.
         "Helix",
         "Slipstream",
         "Shatter",
+        "Ripple",
+        "Iris",
+        "Braid",
+        "Facet",
+        "Magnet",
         "Corona",
         "Canyon",
         "Loom",
@@ -2486,6 +2662,7 @@ THE SOFTWARE.
     };
     look.onclick = () => cycle(1);
     function cycle(direction) {
+      if (lastDraw >= 0) blendScene();
       view = views[(views.indexOf(view) + direction + views.length) % views.length];
       localStorage.setItem("prism5-view", view);
       layout();
@@ -2498,67 +2675,16 @@ THE SOFTWARE.
         return;
       }
       if (sceneName !== next) {
+        if (lastDraw >= 0) blendScene();
+        skipEffects = false;
         sceneName = next;
+        transition++;
         el.dataset.edit = next;
         oldWord = undefined;
         sizeKey = "";
         if (!soft) {
-          const variant = transition++ % 4;
-          const fx = [
-            "perspective(800px) rotateY(-45deg) translateX(25vw)",
-            "rotate(-14deg) scale(.54)",
-            "skewX(-28deg) translateX(-25vw)",
-            "translateY(28vh) rotateX(-55deg)",
-          ];
-          for (const layer of [stage, cover, shutter, deck])
-            layer.getAnimations().forEach((anim) => anim.cancel());
-          const from = next === "supernova" ? "scale(1.57) rotate(-9deg)" : fx[variant];
-          cv.getAnimations().forEach((x) => x.cancel());
-          cv.animate(
-            [
-              { transform: from, opacity: 0.2 },
-              { transform: "none", opacity: 1 },
-            ],
-            { duration: 460, easing: "cubic-bezier(.1,.72,.18,1)" },
-          );
-          cover.animate([{ clipPath: "inset(0 93% 0 0)" }, { clipPath: "inset(0)" }], {
-            duration: 290,
-            easing: "ease-out",
-          });
-          if (variant === 0 || next === "supernova")
-            shutter.animate(
-              [
-                { opacity: 0, transform: "translateX(-80%)" },
-                { opacity: 0.72, offset: 0.45 },
-                { opacity: 0, transform: "translateX(90%)" },
-              ],
-              { duration: 285, easing: "ease-out" },
-            );
-          if (!["sleeve", "poster", "orbit"].includes(next)) {
-            const crops = [
-              "circle(4% at 50% 50%)",
-              "inset(46% 0)",
-              "polygon(0 0,4% 0,0 100%,0 100%)",
-              "inset(0 45%)",
-            ];
-            const opens = [
-              "circle(80% at 50% 50%)",
-              "inset(0 0)",
-              "polygon(0 0,100% 0,100% 100%,0 100%)",
-              "inset(0 0)",
-            ];
-            const light = q(".light");
-            if (light)
-              light.animate([{ clipPath: crops[variant] }, { clipPath: opens[variant] }], {
-                duration: 390,
-                easing: "cubic-bezier(.1,.7,.22,1)",
-              });
-          }
-          if (next === "parallax")
-            deck.animate([{ transform: "scale(1.6) rotate(-12deg)" }, { transform: "none" }], {
-              duration: 450,
-              easing: "ease-out",
-            });
+          for (const layer of [stage, cover, shutter, deck, cv])
+            layer.getAnimations().forEach((x) => x.cancel());
         }
       }
       if (next === "parallax")
@@ -2670,6 +2796,8 @@ THE SOFTWARE.
           (h * 0.37) / Math.max(1, hero.offsetHeight),
         );
         if (ratio < 1) line.style.fontSize = Math.min(h * 0.218, w * 0.151) * ratio + "px";
+        if (s && !s.line)
+          typeMotion(hero, word, sceneName, Math.min(s.end, seq[s.j + 1]?.start ?? Infinity) - time);
         if (s?.line) {
           let size = parseFloat(getComputedStyle(line).fontSize);
           while (hero.offsetHeight > h * 0.39 && size > 16) {
@@ -2873,13 +3001,14 @@ THE SOFTWARE.
       const cw = Math.round(w * scale),
         ch = Math.round(h * scale);
       if (cv.width !== cw || cv.height !== ch) {
+        if (lastDraw >= 0) blendScene();
         cv.width = cw;
         cv.height = ch;
         lastDraw = -1;
       }
       const beat = at(beats, t),
         seg = at(segments, t);
-      const live = now - stamp < 180;
+      const live = now - stamp < 125;
       const grid = beat ? Math.exp(-11 * (t - beat.start)) : 0;
       const energy = seg ? Math.min(1, Math.max(0, 1 + seg.loudness_max / 35)) : 0;
       const v = live
@@ -2947,9 +3076,13 @@ THE SOFTWARE.
               } catch {
                 paintRetry = now + 3000;
               }
-            if (!["helix", "slipstream", "shatter"].includes(sceneName) && !arena(opt))
+            if (
+              !kineticFrame(ctx, opt) &&
+              !["helix", "slipstream", "shatter"].includes(sceneName) &&
+              !arena(opt)
+            )
               draw({ ...opt, drop: soft ? 0 : drop, intense: sceneName === "supernova" });
-            depth(opt);
+            if (!kinetic.includes(sceneName)) depth(opt);
           }
           lastDraw = t;
         } catch (err) {
@@ -3464,8 +3597,11 @@ THE SOFTWARE.
           id = idOf(item?.uri);
         const host =
           document.querySelector('.main-nowPlayingBar-left [data-testid="now-playing-widget-v2"]') ||
-          document.querySelector('[data-testid="now-playing-widget-v2"],[data-testid="now-playing-widget"],.main-nowPlayingWidget-nowPlaying') ||
-          document.querySelector(".main-nowPlayingBar-left .main-nowPlayingWidget-trackInfo")?.parentElement;
+          document.querySelector(
+            '[data-testid="now-playing-widget-v2"],[data-testid="now-playing-widget"],.main-nowPlayingWidget-nowPlaying',
+          ) ||
+          document.querySelector(".main-nowPlayingBar-left .main-nowPlayingWidget-trackInfo")
+            ?.parentElement;
         if (!host || !id) {
           currentButton.remove();
           return;
@@ -3558,7 +3694,14 @@ THE SOFTWARE.
       try {
         connect();
       } catch {}
-      return { stage, syncCurrent };
+      return {
+        stage,
+        syncCurrent,
+        flagMismatch(k) {
+          status.set(idOf(k), { status: "Timing mismatch" });
+          syncCurrent();
+        },
+      };
     })();
     css.textContent = css.textContent.replace(
       /#main\b(?! button\.prism-launch)/g,
@@ -3566,6 +3709,14 @@ THE SOFTWARE.
     );
     css.textContent +=
       "#prism .prism-count{display:none}#prism[data-theme=newyear] .prism-count{display:block;position:absolute;top:15%;left:50%;transform:translateX(-50%);font:600 clamp(11px,1.1vw,20px) Segoe UI,sans-serif;font-variant-numeric:tabular-nums;white-space:pre;letter-spacing:.045em;color:#ffe1a3;background:#100b20cb;border:1px solid #efbc6444;border-radius:30px;padding:.42em 1em;pointer-events:none;z-index:6}.prism-skin{cursor:pointer;accent-color:#81deff;width:14px;height:14px;margin:0 5px;flex:none}";
+    const signature = document.createElement("div");
+    signature.className = "prism-brand";
+    signature.innerHTML =
+      "<span>prism.macroworks.co.uk</span>" +
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">\n <defs>\n  <linearGradient id="gem" x1="0" y1="0" x2="0.8" y2="1">\n   <stop stop-color="#9efffa"/><stop offset=".31" stop-color="#24ddfa"/><stop offset=".60" stop-color="#6782ff"/><stop offset="1" stop-color="#de42fa"/>\n  </linearGradient>\n  <clipPath id="face"><circle cx="128" cy="128" r="123"/></clipPath>\n </defs>\n <g clip-path="url(#face)">\n  <path fill="url(#gem)" d="M0 0H256V256H0Z"/>\n  <path fill="#feffff" opacity=".34" d="M-12 72 143 -20 57 91 0 153Z"/>\n  <path fill="#4c41dd" opacity=".38" d="M0 153 57 91 129 256H0Z"/>\n  <path fill="#55f9ff" opacity=".32" d="M57 91 140 -12 190 114 130 254Z"/>\n  <path fill="#f5cdff" opacity=".35" d="M140 -12 256 85 190 114Z"/>\n  <path fill="#601cdc" opacity=".36" d="M190 114 256 85 248 210 129 256Z"/>\n  <path fill="#f66aff" opacity=".55" d="M129 256 190 114 229 202Z"/>\n  <path fill="none" stroke="#f6ffff" stroke-width="2" opacity=".4" d="M4 155 138 -8 190 114 251 83M57 91 129 256 190 114"/>\n  <g fill="none" stroke-linecap="round" stroke="#0b0a29">\n   <path stroke-width="23" d="M48 92Q137 58 209 104"/>\n   <path stroke-width="20" d="M58 135Q128 109 193 146"/>\n   <path stroke-width="17" d="M69 175Q127 155 177 185"/>\n  </g>\n </g>\n <circle cx="128" cy="128" r="121" fill="none" stroke="#edffff" stroke-opacity=".37" stroke-width="3"/>\n</svg>';
+    el.append(signature);
+    css.textContent +=
+      '\n#prism .prism-brand{display:flex;align-items:center;gap:9px;position:absolute;bottom:2.1%;right:2%;font:600 clamp(10px,.76vw,14px) system-ui;letter-spacing:.03em;color:#ffffffcd;z-index:5;text-shadow:0 1px 6px #000;pointer-events:none;transition:opacity .25s}\n#prism .prism-brand svg{width:clamp(26px,2.4vw,48px);height:auto;filter:drop-shadow(0 2px 8px #08092288)}\n#prism.idle .prism-brand{opacity:0}\n@media(max-width:1550px),(max-height:830px){#prism .prism-brand{bottom:.5%;font-size:10px}#prism .prism-brand svg{width:22px}}\n#prism canvas.prism-blend:not(.light){pointer-events:none;opacity:0;mix-blend-mode:normal;transform:none!important;background:none;filter:none}\n#prism:not([data-theme=prism]) .prism-blend{display:none}\n#prism[data-theme=prism]{background:radial-gradient(ellipse at top left,rgba(var(--ice),.26),transparent 70%),radial-gradient(ellipse at bottom right,rgba(var(--ink),.38),transparent 70%),#0e0b21}\nhtml input.prism-skin{appearance:none!important;box-sizing:border-box;width:31px;height:17px;padding:2px;display:inline-flex;align-items:center;border-radius:20px;border:1px solid #ffffff45;background:#141928;cursor:pointer;transition:background .2s}\nhtml input.prism-skin:before{content:"";width:11px;height:11px;border-radius:50%;background:white;box-shadow:0 1px 3px #14102766;transition:transform .2s}\nhtml input.prism-skin:checked{background:linear-gradient(120deg,#35d4ec,#8063ff);box-shadow:0 0 10px #55baff5c}\nhtml input.prism-skin:checked:before{transform:translateX(14px)}\nhtml input.prism-skin:focus-visible{outline:2px solid #86dfff;outline-offset:2px}\n';
     selectTheme(theme);
     track();
     P.addEventListener("songchange", track);
@@ -3580,7 +3731,7 @@ THE SOFTWARE.
     const skin = document.createElement("input");
     skin.type = "checkbox";
     skin.className = "prism-skin";
-    skin.checked = localStorage.getItem("prism-desktop") !== "off";
+    skin.checked = localStorage.getItem("prism-desktop") === "on";
     skin.title = "Style Spotify with Prism";
     skin.setAttribute("aria-label", skin.title);
     function toggleSkin() {

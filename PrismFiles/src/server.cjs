@@ -3,7 +3,7 @@
 const fs = require("fs"),
   path = require("path"),
   { WebSocketServer } = require("ws");
-const { lookup, grade } = require("./lookup.cjs");
+const { lookup, grade, suitable } = require("./lookup.cjs");
 const { parseLRC } = require("./formats.cjs");
 const root = path.join(__dirname, "..", "data");
 const dir = path.join(root, "Tracks");
@@ -17,6 +17,7 @@ function read(id) {
     const r = JSON.parse(fs.readFileSync(file(id), "utf8"));
     if (
       r.id === id &&
+      suitable(id, r) &&
       r.words &&
       r.done === r.total &&
       Array.isArray(r.rows) &&

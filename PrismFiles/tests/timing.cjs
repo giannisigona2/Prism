@@ -57,3 +57,11 @@ test("TTML preserves word boundaries and fractional start times", () => {
   );
 });
 // created by prism.macroworks.co.uk
+test("Girls Like rejects the reported intro without shifting other recordings", () => {
+  const { suitable } = require("../src/lookup.cjs");
+  const id = "5BOZ4skcMubA0R6RD4zf64";
+  const row = start => ({source:"LRCLIB", rows:[{start}]});
+  assert.equal(suitable(id,row(15.93)),false);
+  assert.equal(suitable(id,row(8.47)),true);
+  assert.equal(suitable("other",row(15.93)),true);
+});

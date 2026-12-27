@@ -82,7 +82,7 @@ class Pulse {
             bass=Smooth(bass,raw);
             high=Smooth(high,Clamp(Math.Sqrt(h/n)*gain*4));
             level=Smooth(level,Clamp(rms*gain));
-            hit*=Math.Exp(-dt/115); drop*=Math.Exp(-dt/440);
+            hit*=Math.Exp(-dt/90); drop*=Math.Exp(-dt/440);
             if (now-lastHit>165 && raw>.19 && raw>avg*1.25+.055) {
                 hit=Clamp((raw-avg)*2.1); lastHit=now;
                 if (now>1000 && now-lastDrop>1900 && raw>.62 && raw>slow*1.65+.14 && raw-avg>.31) {
@@ -206,7 +206,7 @@ class Pulse {
                         Encoding.ASCII.GetBytes(msg,0,msg.Length,frame,2);
                         stream.Write(frame,0,frame.Length);
                     }
-                    Thread.Sleep(24);
+                    Thread.Sleep(12);
                 }
                 stream.Write(new byte[]{136,2,3,232},0,4);
             } finally { Interlocked.Decrement(ref clients); }
