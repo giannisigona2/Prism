@@ -2154,7 +2154,6 @@ THE SOFTWARE.
     function typeMotion(node, word, scene, seconds, newCue) {
       const n = kinetic.indexOf(scene);
       if (
-        n < 0 ||
         soft ||
         theme !== "prism" ||
         word.length > 24 ||
@@ -2179,7 +2178,19 @@ THE SOFTWARE.
             f = amount * s;
           const wave = Math.cos(x * 3.8 + flip * 0.85) * amount;
           let from, over;
-          if (n === 0) {
+          if (n < 0) {
+            // Keep every face visible from frame one. Each letter settles independently.
+            if (["orbit", "helix", "echo", "eclipse", "corona"].includes(scene)) {
+              from = `perspective(6em) translate3d(${k * 0.13}em,${wave * 0.43}em,${-Math.abs(k) * 0.86}em) rotateY(${k * 48}deg) rotateZ(${wave * 16}deg)`;
+              over = `translateY(${-wave * 0.1}em) rotateZ(${-wave * 5}deg)`;
+            } else if (["shatter", "supernova", "fold", "poster"].includes(scene)) {
+              from = `perspective(6em) translate3d(${k * 0.22}em,${f * 0.34}em,${-0.44 * amount}em) rotateX(${f * 59}deg) rotateZ(${f * 18}deg)`;
+              over = `translateY(${-f * 0.083}em) rotateX(${-f * 13}deg)`;
+            } else {
+              from = `perspective(7em) translateY(${k * 0.29 + wave * 0.19}em) rotateY(${f * 42}deg) rotateZ(${-k * 19}deg)`;
+              over = `translateY(${-k * 0.08}em) rotateZ(${k * 6}deg)`;
+            }
+          } else if (n === 0) {
             // Crest rolls across the baseline, then rebounds under it.
             from = `translateY(${wave * 0.52}em) rotate(${k * 17}deg) scaleY(${1 + amount * 0.59})`;
             over = `translateY(${-wave * 0.14}em) rotate(${-k * 6}deg) scaleY(.87)`;
@@ -2233,6 +2244,16 @@ THE SOFTWARE.
         zoom: 1 + strength * (0.047 * rise + 0.029 * energy + 0.013 * cos(turn)),
       };
     }
+    // created by prism.macroworks.co.uk
+    // Anchor the dolly to one detected drop, even across word and scene changes.
+    function dropFlight(age, power, period) {
+      const end = Math.min(0.96, Math.max(0.6, period * 1.55));
+      if (age <= 0 || age >= end || !power) return 0;
+      const peak = end * 0.16;
+      const u = age < peak ? age / peak : (end - age) / (end - peak);
+      return power * u * u * (3 - 2 * u);
+    }
+    let wordFraction = 1;
     // Select a paired camera and background move on the cut. The duration
     // follows a measured beat but stays bounded on very slow or rapid tracks.
     function scoreCut(hit, bass, drop, impact, period, previous, index) {
@@ -2261,7 +2282,7 @@ THE SOFTWARE.
       cameraTrack = "",
       pulse = 0,
       pulseTime = -1;
-    function poseWord(motion, time, progress, energy, w, h, strength) {
+    function poseWord(motion, time, progress, energy, w, h, strength, flight = 0) {
       const enabled = !soft;
       const dt = time - pulseTime;
       if (!enabled || dt < 0 || dt > 0.32 || cameraTrack !== uri) pulse = enabled ? energy : 0;
@@ -2323,9 +2344,31 @@ THE SOFTWARE.
       if (stage.style.perspective !== lens) stage.style.perspective = lens;
       const offset = target.sleeve - (enabled && theme === "prism" && sceneName === "sleeve" ? 20 : 0);
       stage.style.translate = offset ? offset + "vw" : "";
-      const { dx, dy, rx, ry, rz } = target;
+      let { dx, dy, rx, ry, rz, z } = target;
+      if (enabled && flight > 0) {
+        // Apply after the cut blend so the outgoing camera never inherits a second push.
+        const side = target.sleeve / 20;
+        const room = motion >= 0 ? 0.69 : 0.775;
+        const gain =
+          1 +
+          flight *
+            Math.max(
+              0.05,
+              Math.min(
+                (motion >= 0 ? 0.52 : 0.81) - 0.52 * side,
+                (room - (room - 0.44) * side) / wordFraction - 1,
+              ),
+            );
+        z += (target.lens - z) * (1 - 1 / gain);
+        const center = 1 - 0.72 * flight;
+        dx *= center;
+        dy *= center;
+        ry *= center;
+        rx *= center;
+        rz *= center;
+      }
       const zoom = target.zoom * (1 - Math.max(0, offset) * (motion >= 0 ? 0.011 : 0.017));
-      line.style.transform = `translate3d(${dx}vw,${dy}vh,${target.z}px) rotateZ(${rz}deg) rotateY(${ry}deg) rotateX(${rx}deg) scale(${zoom})`;
+      line.style.transform = `translate3d(${dx}vw,${dy}vh,${z}px) rotateZ(${rz}deg) rotateY(${ry}deg) rotateX(${rx}deg) scale(${zoom})`;
       return target.tail;
     }
     const dissolve = document.createElement("canvas"),
@@ -2528,6 +2571,8 @@ THE SOFTWARE.
         period = 0.5,
         lastGrid = -1,
         lastCut = 0,
+        power = 0,
+        dropPeriod = 0.5,
         peak = -20;
       let count = 0,
         index = 0,
@@ -2552,7 +2597,13 @@ THE SOFTWARE.
           armed = false;
         }
         lastT = t;
-        if (!playing) return { scene, impact: 0, punch: 0 };
+        if (!playing)
+          return {
+            scene,
+            impact: 0,
+            punch: 0,
+            flight: soft ? 0 : dropFlight(t - peak, power, dropPeriod),
+          };
         const elapsed = t - lastCut;
         const rising = hit > 0.25 && hit > lastHit + 0.09;
         const thump = bass > 0.28 && bass > lastBass + 0.095 && bass > baseline * 1.32;
@@ -2579,7 +2630,11 @@ THE SOFTWARE.
         lastHit = hit;
         lastDrop = drop;
         priorLine = row;
-        if (burst) peak = t;
+        if (burst) {
+          peak = t;
+          power = soft ? 0 : Math.min(1, 0.48 + 0.52 * Math.max(bass, drop));
+          dropPeriod = period;
+        }
         const age = t - peak;
         const impact = soft ? 0 : Math.max(drop * 0.6, Math.exp(-age / 0.86));
         if (!soft && burst) {
@@ -2607,6 +2662,7 @@ THE SOFTWARE.
         return {
           scene,
           period,
+          flight: soft ? 0 : dropFlight(age, power, dropPeriod),
           impact,
           punch: soft ? 0 : Math.max(hit, 0.66 * Math.exp(-(t - lastAttack) * 10)),
         };
@@ -3840,7 +3896,7 @@ THE SOFTWARE.
     `;
     let lastStack = -Infinity,
       stackUntil = 0;
-    function showWords(time, hit, drop, w, h) {
+    function showWords(time, hit, drop, w, h, flight) {
       if (badgeRows !== lyrics) {
         badgeRows = lyrics;
         const type = lyrics.some((r) => r.slots?.length) ? "words" : lyrics.length ? "lines" : "none";
@@ -3911,6 +3967,7 @@ THE SOFTWARE.
         }
         hero.dataset.echo = hero.textContent = tail.textContent = word;
         line.style.fontSize = Math.min(h * 0.218, w * 0.151) + "px";
+        const width = Math.max(1, hero.offsetWidth);
         const ratio = Math.min(
           1,
           (w *
@@ -3919,9 +3976,10 @@ THE SOFTWARE.
               : theme === "prism" && !soft && s && !s.line && kinetic.includes(sceneName)
                 ? 0.54
                 : 0.665)) /
-            Math.max(1, hero.offsetWidth),
+            width,
           (h * 0.37) / Math.max(1, hero.offsetHeight),
         );
+        wordFraction = (width * ratio) / w;
         if (ratio < 1) line.style.fontSize = Math.min(h * 0.218, w * 0.151) * ratio + "px";
         if (s && !s.line)
           typeMotion(
@@ -3949,7 +4007,16 @@ THE SOFTWARE.
         progress = Math.min(1, Math.max(0, (time - s.start) / span));
         stackUntil = span * (1 - progress);
       }
-      const trail = poseWord(motion, time, progress, energy, w, h, s?.line ? 0.46 : s ? 1 : 0.62);
+      const trail = poseWord(
+        motion,
+        time,
+        progress,
+        energy,
+        w,
+        h,
+        s?.line ? 0.46 : s ? 1 : 0.62,
+        s && !s.line ? flight : 0,
+      );
       stage.style.transform = soft ? "none" : `scale(${1 + 0.024 * pulse})`;
       line.style.opacity = 1;
       hero.style.filter = soft
@@ -4263,7 +4330,7 @@ THE SOFTWARE.
         badgeRows === lyrics ? badge.dataset.type === "words" : lyrics.some((r) => r.slots?.length);
       if (playing && forWords) displayTime += Math.min(0.014, dt * 0.55);
       settleCues(displayTime);
-      showWords(displayTime, fx.punch, fx.impact, w, h);
+      showWords(displayTime, fx.punch, fx.impact, w, h, fx.flight);
       if (playing && theme === "prism") wordWake(now, fx.impact, fx.punch);
       active = playing;
     }
@@ -4580,7 +4647,7 @@ THE SOFTWARE.
           item.action.disabled =
             !canInstall && !(item === settings && ["current", "offline"].includes(state));
           item.label.textContent =
-            (item === settings && !version ? "Prism 16.11 · " : "") +
+            (item === settings && !version ? "Prism 16.12 · " : "") +
             labels[state] +
             (canInstall && item !== bar ? " " + version : "");
         }

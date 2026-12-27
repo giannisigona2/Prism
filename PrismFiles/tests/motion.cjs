@@ -39,3 +39,73 @@ require("node:test")(
     assert.equal(new Set(kinds).size, 6);
   },
 );
+
+require("node:test")("Drop flight tracks playback, ignores ordinary beats and resets on seeks", () => {
+  const make = new Function(
+    src.slice(src.indexOf("function dropFlight("), src.indexOf("let wordFraction")) +
+      src.slice(src.indexOf("function makeDirector("), src.indexOf("const director = makeDirector()")) +
+      ";return makeDirector",
+  )();
+  const step = make();
+  const frame = (t, options = {}) =>
+    step({
+      t,
+      uri: "test",
+      dt: 0.016,
+      bass: 0.2,
+      hit: 0.9,
+      live: true,
+      playing: true,
+      drop: 0,
+      ...options,
+    }).flight;
+  assert.equal(frame(1), 0);
+  assert.equal(frame(1.1), 0);
+  assert.equal(frame(1.2, { drop: 1 }), 0);
+  const peak = frame(1.324);
+  assert.ok(peak > 0.97);
+  assert.equal(frame(1.324, { playing: false }), peak);
+  assert.equal(frame(1.324, { soft: true }), 0);
+  assert.ok(frame(1.6) < peak);
+  assert.equal(frame(2.2), 0);
+  assert.equal(frame(1.324), 0);
+});
+require("node:test")(
+  "Classic looks animate letters independently without delaying or hiding text",
+  () => {
+    const motion = new Function(
+      "document",
+      "soft",
+      "theme",
+      "line",
+      "kinetic",
+      "camera",
+      src.slice(src.indexOf("function typeMotion("), src.indexOf("function wobblePose(")) +
+        ";return typeMotion",
+    );
+    const doc = {
+      createElement: () => ({
+        style: {},
+        animate(frames, opt) {
+          this.frames = frames;
+          this.opt = opt;
+        },
+      }),
+    };
+    for (const scene of ["orbit", "supernova", "flight"]) {
+      const node = {
+        replaceChildren(...parts) {
+          this.parts = parts;
+        },
+      };
+      const show = motion(doc, false, "prism", { dataset: { cut: "1" } }, [], null);
+      show(node, "WAVE", scene, 0.25, true);
+      assert.equal(node.parts.map((p) => p.textContent).join(""), "WAVE");
+      assert.ok(new Set(node.parts.map((p) => p.frames[0].transform)).size >= 3);
+      for (const p of node.parts) {
+        assert.equal(p.frames.at(-1).transform, "none");
+        assert.ok(!p.opt.delay && p.opt.duration <= 250);
+      }
+    }
+  },
+);
