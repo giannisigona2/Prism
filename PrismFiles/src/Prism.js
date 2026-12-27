@@ -262,6 +262,7 @@
       if (uri === item.uri) return;
 
       const key = (uri = item.uri);
+      painter.reset();
       reference = null;
       pendingCues = null;
       library10.syncCurrent();
@@ -278,8 +279,7 @@
       stamp = -Infinity;
       levels = {};
       lastOnset = -Infinity;
-      skipEffects = false;
-      paintCost = carried = 0;
+
       prev = performance.now();
       qualityHold = prev + 700;
       for (const layer of [stage, cv, hero, cover, deck, shutter])
@@ -551,9 +551,14 @@
       console.warn("Prism canvas fallback", e);
     }
 
+    function scratchCanvas() {
+      return typeof document === "undefined"
+        ? new OffscreenCanvas(1, 1)
+        : document.createElement("canvas");
+    }
     function makeWaves(cv) {
       const c = cv.getContext("2d"),
-        glow = document.createElement("canvas"),
+        glow = scratchCanvas(),
         g = glow.getContext("2d");
       const { sin, cos, exp, pow, PI } = Math,
         tau = 2 * PI;
@@ -575,6 +580,21 @@
       const pulses = [],
         N = 144,
         rows = 52;
+      // Factor the fixed horizontal frequencies out of the per-frame wave grid.
+      const basis = Array.from({ length: N + 1 }, (_, i) => {
+        const x = (2 * i) / N - 1;
+        return [
+          x,
+          sin(x * 5.8),
+          cos(x * 5.8),
+          sin(x * 10.7),
+          cos(x * 10.7),
+          cos(x * 16.1),
+          sin(x * 16.1),
+          sin(x * 37),
+          cos(x * 37),
+        ];
+      });
       const grid = Array.from({ length: rows }, () => new Float32Array((N + 1) * 2));
       return function draw({
         t,
@@ -655,14 +675,30 @@
             const bend = phase + z * 6.3,
               swell = sin(phase * 0.7 - z * 8);
             const amp = (0.055 + 0.113 * z) * (1 + power * 0.86 + 0.94 * shock + impact * 0.67);
+            const q = -z * 8 + phase * 0.63,
+              r = z * 11 - phase * 1.22,
+              v = -z * 13 + phase * 2,
+              fine = 0.028 + 0.047 * high;
+            const ca = 0.52 * cos(bend),
+              sa = 0.52 * sin(bend),
+              cb = 0.31 * cos(q),
+              sb = 0.31 * sin(q),
+              cc = 0.16 * cos(r),
+              sc = 0.16 * sin(r),
+              cd = fine * cos(v),
+              sd = fine * sin(v);
             for (let i = 0; i <= N; i++) {
-              const x = (2 * i) / N - 1,
-                X = span * x + offset;
+              const f = basis[i],
+                X = span * f[0] + offset;
               const wave =
-                sin(x * 5.8 + bend) * 0.52 +
-                0.31 * sin(x * 10.7 - z * 8 + phase * 0.63) +
-                0.16 * cos(x * 16.1 + z * 11 - phase * 1.22) +
-                (0.028 + 0.047 * high) * sin(x * 37 - z * 13 + phase * 2);
+                f[1] * ca +
+                f[2] * sa +
+                f[3] * cb +
+                f[4] * sb +
+                f[5] * cc -
+                f[6] * sc +
+                f[7] * cd +
+                f[8] * sd;
               const bank = Math.min(1, Math.abs(X / w) * 2.45);
               const y =
                 0.134 +
@@ -2065,9 +2101,12 @@ THE SOFTWARE.
     cv.after(dissolve);
     function blendScene() {
       if (!cv.width || !cv.height || soft || !sceneName || el.hidden || theme !== "prism") return;
-      dissolve.width = Math.min(1280, cv.width);
-      dissolve.height = Math.round((cv.height * dissolve.width) / cv.width);
+      const w = Math.min(1280, cv.width),
+        h = Math.round((cv.height * w) / cv.width);
+      if (dissolve.width !== w) dissolve.width = w;
+      if (dissolve.height !== h) dissolve.height = h;
       const context = dissolve.getContext("2d");
+      context.clearRect(0, 0, w, h);
       context.drawImage(cv, 0, 0, dissolve.width, dissolve.height);
       dissolve.getAnimations().forEach((x) => x.cancel());
       dissolve.animate([{ opacity: 0.96 }, { opacity: 0 }], { duration: 350, easing: "ease-out" });
@@ -2327,7 +2366,7 @@ THE SOFTWARE.
       const gold = "#ffda82",
         snow = "#fff9ed",
         dark = "#081d38";
-      let sky = document.createElement("canvas"),
+      let sky = scratchCanvas(),
         g = sky.getContext("2d"),
         W,
         H = 900;
@@ -2773,7 +2812,7 @@ THE SOFTWARE.
         dot(0, 0, 12, gold);
         g.restore();
       }
-      const water = document.createElement("canvas");
+      const water = scratchCanvas();
       const surface = water.getContext("2d");
       function harbour(u, k, variant, soft) {
         const col = ["#f5b56a", "#ff73ac", "#64cfff", "#caa8ff"][variant % 4];
@@ -3102,6 +3141,170 @@ THE SOFTWARE.
       );
     }
     const seasonDraw = seasons(cv);
+    // created by prism.macroworks.co.uk
+    // Both paths run the same scene code. Only the main thread handles the
+    // playback clock, lyrics, controls, WebGL lighting and transitions.
+    function renderScene(context, draw, arena, depth, seasonDraw, opt) {
+      if (opt.theme !== "prism") return seasonDraw(opt.theme, opt);
+      if (kineticFrame(context, opt)) return;
+      if (opt.name !== "helix" && opt.name !== "slipstream" && opt.name !== "shatter" && !arena(opt))
+        draw(opt);
+      depth(opt);
+    }
+    function runPainter() {
+      const canvas = new OffscreenCanvas(1, 1),
+        context = canvas.getContext("2d");
+      const waves = makeWaves(canvas),
+        arena = makeArena(canvas),
+        depth = makeDepth(canvas),
+        season = seasons(canvas);
+      self.onmessage = ({ data }) => {
+        const { w, h, opt, epoch } = data;
+        if (canvas.width !== w) canvas.width = w;
+        if (canvas.height !== h) canvas.height = h;
+        renderScene(context, waves, arena, depth, season, opt);
+        const bitmap = canvas.transferToImageBitmap();
+        self.postMessage({ epoch, bitmap }, [bitmap]);
+      };
+      self.postMessage({ ready: true });
+    }
+    function makePainter() {
+      let worker,
+        ready = false,
+        busy = false,
+        disabled = false,
+        epoch = 0,
+        latest = null,
+        watchdog;
+      function stop() {
+        clearTimeout(watchdog);
+        worker?.terminate();
+        worker = null;
+        ready = busy = false;
+        latest = null;
+        epoch++;
+      }
+      function fallback() {
+        stop();
+        disabled = true;
+        lastDraw = -1;
+      }
+      function submit(job) {
+        busy = true;
+        sentAt = performance.now();
+        worker.postMessage(job);
+      }
+      function start() {
+        if (
+          disabled ||
+          worker ||
+          typeof Worker === "undefined" ||
+          typeof OffscreenCanvas === "undefined" ||
+          !OffscreenCanvas.prototype.transferToImageBitmap
+        )
+          return;
+        try {
+          // Only bundled functions and static scene names enter the worker.
+          const source = [
+            '"use strict";const kinetic=' + JSON.stringify(kinetic) + ";",
+            scratchCanvas,
+            makeWaves,
+            makeArena,
+            makeDepth,
+            kineticFrame,
+            seasons,
+            renderScene,
+            runPainter,
+            "runPainter();",
+          ].join("\n");
+          const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
+          try {
+            worker = new Worker(url, { name: "Prism visuals" });
+          } finally {
+            URL.revokeObjectURL(url);
+          }
+          const owner = worker;
+          watchdog = setInterval(() => {
+            if (busy && performance.now() - sentAt > 1700) fallback();
+          }, 900);
+          owner.onerror = owner.onmessageerror = () => {
+            if (owner === worker) fallback();
+          };
+          owner.onmessage = ({ data }) => {
+            if (owner !== worker) {
+              data.bitmap?.close();
+              return;
+            }
+            if (data.ready) {
+              ready = true;
+              return;
+            }
+            const bitmap = data.bitmap;
+            try {
+              if (
+                !el.hidden &&
+                data.epoch === epoch &&
+                bitmap.width === cv.width &&
+                bitmap.height === cv.height
+              ) {
+                ctx.save();
+                try {
+                  ctx.setTransform(1, 0, 0, 1, 0, 0);
+                  ctx.clearRect(0, 0, cv.width, cv.height);
+                  ctx.drawImage(bitmap, 0, 0);
+                } finally {
+                  ctx.restore();
+                }
+              }
+              busy = false;
+              if (latest) {
+                const next = latest;
+                latest = null;
+                submit(next);
+              }
+            } catch {
+              fallback();
+            } finally {
+              bitmap.close();
+            }
+          };
+        } catch {
+          fallback();
+        }
+      }
+      let sentAt = 0;
+      return {
+        start,
+        stop,
+        reset() {
+          epoch++;
+          latest = null;
+        },
+        render(opt) {
+          if (!ready) return false;
+          const job = { w: cv.width, h: cv.height, opt, epoch };
+          // Keep at most one frame in flight. Replace obsolete inputs while
+          // retaining elapsed time and short percussion peaks.
+          if (busy) {
+            if (latest) {
+              opt.dt = Math.min(0.09, opt.dt + latest.opt.dt);
+              opt.hit = Math.max(opt.hit, latest.opt.hit);
+              opt.impact = Math.max(opt.impact, latest.opt.impact);
+            }
+            latest = job;
+          } else {
+            try {
+              submit(job);
+            } catch {
+              fallback();
+              return false;
+            }
+          }
+          return true;
+        },
+      };
+    }
+    const painter = makePainter();
     const themePicker = document.createElement("select");
     themePicker.className = "prism-themes";
     themePicker.setAttribute("aria-label", "Fullscreen theme");
@@ -3123,6 +3326,7 @@ THE SOFTWARE.
     let theme = localStorage.getItem("prism-season14");
     if (!["prism", "christmas", "newyear"].includes(theme)) theme = "prism";
     function selectTheme(value) {
+      painter.reset();
       theme = themePicker.value = value;
       el.dataset.theme = value;
       sceneName = "";
@@ -3163,6 +3367,9 @@ THE SOFTWARE.
 #prism[data-theme=newyear] footer{background:#100f24ed;border-color:#e8b95980}
 `;
 
+    const mist = q(".mist"),
+      modeReadout = q(".mode"),
+      ghosts = el.querySelectorAll(".ghost");
     const stage = q(".scene");
     const cover = document.createElement("div");
     cover.className = "halo";
@@ -3230,7 +3437,7 @@ THE SOFTWARE.
       }
       if (sceneName !== next) {
         if (lastDraw >= 0) blendScene();
-        skipEffects = false;
+        painter.reset();
         sceneName = next;
         transition++;
         el.dataset.edit = next;
@@ -3249,8 +3456,8 @@ THE SOFTWARE.
               (soft ? 0 : Math.sin(t * 1.43 + i * 2) * 6 + hit * 3 * (i % 2 ? 1 : -1)) +
               "%) scale(1.12)"),
         );
-      el.style.setProperty("--kick", hit.toFixed(3));
-      el.style.setProperty("--blast", impact.toFixed(3));
+      cover.style.setProperty("--kick", hit.toFixed(3));
+      mist.style.setProperty("--blast", impact.toFixed(3));
     }
 
     css.textContent +=
@@ -3284,7 +3491,7 @@ THE SOFTWARE.
       const label = source
         ? (row?.slots ? "Word sync" : "Line sync") + " · " + source
         : "Prism unavailable";
-      if (q(".mode").textContent !== label) q(".mode").textContent = label;
+      if (modeReadout.textContent !== label) modeReadout.textContent = label;
       if (row !== oldRow || sizeKey !== w + "x" + h) {
         oldRow = row;
         sizeKey = w + "x" + h;
@@ -3295,7 +3502,7 @@ THE SOFTWARE.
         q(".up").textContent = lyrics[i - 1]?.text || "";
         q(".down").textContent = lyrics[i + 1]?.text || "";
         if (!soft && theme === "prism")
-          for (const ghost of el.querySelectorAll(".ghost"))
+          for (const ghost of ghosts)
             ghost.animate(
               [
                 { transform: "translateY(60px)", opacity: 0 },
@@ -3489,10 +3696,7 @@ THE SOFTWARE.
     }
     css.textContent +=
       "#prism .prism-wake{position:absolute;inset:0;pointer-events:none;color:transparent;opacity:0;white-space:nowrap;text-shadow:none;letter-spacing:inherit}#prism:is([data-edit=helix],[data-edit=shatter],[data-edit=slipstream]) canvas:not(.light){opacity:.98}#prism:is([data-edit=helix],[data-edit=shatter],[data-edit=slipstream]) .light{opacity:.65}";
-    let failures = 0,
-      paintCost = 0,
-      skipEffects = false,
-      carried = 0;
+    let failures = 0;
     function render() {
       if (el.hidden) return;
       frame = requestAnimationFrame(render);
@@ -3546,8 +3750,9 @@ THE SOFTWARE.
         ch = Math.round(h * scale);
       if (cv.width !== cw || cv.height !== ch) {
         if (lastDraw >= 0) blendScene();
-        cv.width = cw;
-        cv.height = ch;
+        painter.reset();
+        if (cv.width !== cw) cv.width = cw;
+        if (cv.height !== ch) cv.height = ch;
         lastDraw = -1;
       }
       const beat = at(beats, t),
@@ -3598,14 +3803,9 @@ THE SOFTWARE.
       });
       cutTo(fx.scene, fx.impact, fx.punch, t);
       if (sceneName === "orbit") cover.style.setProperty("--turn", (soft ? 0 : t * 23) + "deg");
-      const renderStart = performance.now();
-      if (skipEffects && playing && lastDraw >= 0 && fx.punch < 0.65 && grid < 0.75) {
-        skipEffects = false;
-        carried = Math.min(0.05, dt);
-      } else if (requested || active || lastDraw !== t || last !== a || now < qualityHold + 700) {
+      if (requested || active || lastDraw !== t || last !== a || now < qualityHold + 700) {
         last = a;
-        const motionDt = Math.min(0.09, dt + carried);
-        carried = 0;
+        const motionDt = dt;
         try {
           const opt = {
             name: sceneName,
@@ -3622,31 +3822,24 @@ THE SOFTWARE.
             b,
             soft,
           };
-          if (theme !== "prism") seasonDraw(theme, { ...opt, playing });
-          else {
-            if (now >= paintRetry)
-              try {
-                paint(cw, ch, motionDt, bass, fx.punch, fx.impact, high, soft, sceneName, a, b);
-              } catch {
-                paintRetry = now + 3000;
-              }
-            if (
-              !kineticFrame(ctx, opt) &&
-              !["helix", "slipstream", "shatter"].includes(sceneName) &&
-              !arena(opt)
-            )
-              draw({ ...opt, drop: soft ? 0 : drop, intense: sceneName === "supernova" });
-            if (!kinetic.includes(sceneName)) depth(opt);
+          opt.theme = theme;
+          opt.playing = playing;
+          opt.drop = soft ? 0 : drop;
+          opt.intense = sceneName === "supernova";
+          if (theme === "prism" && now >= paintRetry) {
+            try {
+              paint(cw, ch, motionDt, bass, fx.punch, fx.impact, high, soft, sceneName, a, b);
+            } catch {
+              paintRetry = now + 3000;
+            }
           }
+          if (!painter.render(opt)) renderScene(ctx, draw, arena, depth, seasonDraw, opt);
           lastDraw = t;
         } catch (err) {
-          if (!skipEffects) ctx.reset?.();
+          ctx.reset?.();
           lastDraw = -1;
           quality = 0.67;
         }
-        const cost = performance.now() - renderStart;
-        paintCost = 0.82 * paintCost + 0.18 * cost;
-        skipEffects = playing && (cost > 21 || paintCost > 13 || dt > 0.036);
       }
       // Sample after the canvas work so a slow effect cannot leave an expired cue visible.
       let displayTime = vocalTime;
@@ -3750,7 +3943,10 @@ THE SOFTWARE.
     seek.onpointercancel = seek.onblur = () => {
       dragging = false;
     };
+    let displayedVolume = -1;
     function displayVolume(n) {
+      if (displayedVolume === n && +volume.value === n) return;
+      displayedVolume = n;
       volume.value = n;
       fillRange(volume);
       q(".percent").textContent = Math.round(n) + "%";
@@ -3786,8 +3982,8 @@ THE SOFTWARE.
         seek.max = Math.max(1, length);
         seek.value = Math.round(t * 1000);
         fillRange(seek);
-        q(".elapsed").textContent = fmt(t * 1000);
-        q(".duration").textContent = fmt(length);
+        if (q(".elapsed").textContent !== fmt(t * 1000)) q(".elapsed").textContent = fmt(t * 1000);
+        if (q(".duration").textContent !== fmt(length)) q(".duration").textContent = fmt(length);
         seek.setAttribute("aria-valuetext", fmt(t * 1000) + " of " + fmt(length));
       }
       if (now > volUntil)
@@ -3819,12 +4015,14 @@ THE SOFTWARE.
         disconnect();
         retry = 0;
         el.hidden = true;
+        painter.stop();
         cancelAnimationFrame(frame);
         if (document.fullscreenElement === el) document.exitFullscreen().catch(() => {});
         full = false;
         return;
       }
       el.hidden = false;
+      painter.start();
       lastDraw = -1;
       wake();
       track();
@@ -3974,7 +4172,7 @@ THE SOFTWARE.
           item.action.disabled =
             !canInstall && !(item === settings && ["current", "offline"].includes(state));
           item.label.textContent =
-            (item === settings && !version ? "Prism 16.0 · " : "") +
+            (item === settings && !version ? "Prism 16.1 · " : "") +
             labels[state] +
             (canInstall && item !== bar ? " " + version : "");
         }
