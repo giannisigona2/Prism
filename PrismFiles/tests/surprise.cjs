@@ -96,10 +96,10 @@ test("Surprise is opt-in, filters on phrase boundaries and restores an initially
   await r.click();
   assert.equal(r.active(), true);
   assert.equal(r.button["aria-pressed"], "true");
-  for (let i = 0; i < 14; i++) await r.pulse(i);
-  assert.equal(r.gains[5], -9);
-  await r.pulse(14, 0.8);
-  assert.equal(r.gains[0], 5.5);
+  for (let i = 0; i < 15; i++) await r.pulse(i);
+  assert.equal(r.gains[5], -12);
+  await r.pulse(15, 0.8);
+  assert.equal(r.gains[0], 11);
   await r.click();
   assert.deepEqual(r.gains, r.original);
   assert.equal(r.active(), false);
@@ -147,4 +147,39 @@ test("Switching playback devices stops writes and keeps the first device backup"
   await r.click();
   assert.deepEqual(r.gains, r.original);
   assert.equal(r.store.size, 0);
+});
+test("Reference curve, subdivision cuts and drop reset on track change", async () => {
+  const r = rig();
+  await r.click();
+  await r.pulse(0);
+  const heavy = [9.6, 9.6, 9.6, -6.7, -1.9, -9.5];
+  assert.deepEqual(r.gains, heavy);
+  for (let i = 1; i <= 15; i++) await r.pulse(i);
+  const low = [r.gains[0]];
+  for (let i = 1; i < 4; i++) {
+    r.dj.tick(
+      "track",
+      7.5 + i / 8,
+      7500 + 125 * i,
+      true,
+      true,
+      15,
+      { start: 7.5 },
+      0.8,
+      0.4,
+      0.2,
+      0,
+      0.5,
+    );
+    await flush();
+    low.push(r.gains[0]);
+  }
+  assert.deepEqual(low, [-3, 9.6, -3, 9.6]);
+  await r.pulse(16);
+  assert.equal(r.gains[0], 11);
+  r.dj.tick("other", 0, 8010, true, true, 1, { start: 0 }, 0.8, 0.4, 0.2, 0, 0.5);
+  await flush();
+  assert.deepEqual(r.gains, heavy);
+  await r.click();
+  assert.deepEqual(r.gains, r.original);
 });

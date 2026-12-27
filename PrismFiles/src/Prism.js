@@ -3358,13 +3358,131 @@ THE SOFTWARE.
         peak = 0,
         serial,
         dropEnd = 0;
+      // created by prism.macroworks.co.uk
+      // Short original percussion and filtered air only. No capture of the
+      // track, mic or system mix and no signal feedback into the delay.
+      let audio,
+        bus,
+        noise,
+        generation,
+        period = 0.5,
+        lastDrop = -Infinity,
+        lastHit = 0,
+        lastVolume = -1;
+      function disconnectFX() {
+        const old = audio;
+        audio = bus = noise = generation = null;
+        lastVolume = -1;
+        if (old) void old.close().catch(() => {});
+      }
+      function clearFX() {
+        if (!audio) return;
+        if (generation) generation.disconnect();
+        generation = audio.createGain();
+        generation.connect(bus);
+      }
+      function openFX() {
+        if (!window.AudioContext) return;
+        try {
+          audio = new window.AudioContext({ latencyHint: "interactive" });
+          bus = audio.createGain();
+          bus.gain.value = 0;
+          bus.connect(audio.destination);
+          clearFX();
+          noise = audio.createBuffer(1, Math.ceil(audio.sampleRate * 0.8), audio.sampleRate);
+          const data = noise.getChannelData(0);
+          for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+          void audio.resume().catch(() => {});
+        } catch {
+          disconnectFX();
+        }
+      }
+      function volumeFX() {
+        if (!audio) return;
+        let volume = 0;
+        try {
+          const player = S.Player,
+            v = player.getVolume();
+          if (
+            Number.isFinite(v) &&
+            !player.getMute?.() &&
+            !player.isMuted?.() &&
+            player.data?.is_local !== false
+          )
+            volume = Math.min(1, Math.max(0, v));
+        } catch {}
+        if (lastVolume !== volume) {
+          lastVolume = volume;
+          bus.gain.setTargetAtTime(0.22 * volume * volume, audio.currentTime, 0.006);
+        }
+      }
+      function accent(kind, step) {
+        if (!audio || audio.state !== "running" || lastVolume <= 0) return;
+        const when = audio.currentTime + 0.004;
+        const out = audio.createGain(),
+          parent = generation;
+        out.connect(parent);
+        const roll = kind === "roll",
+          sweep = kind === "lift",
+          echo = kind === "echo";
+        const length = sweep ? Math.min(0.76, step * 1.5) : roll ? step * 0.19 : step * 0.72;
+        const taps = echo ? [0.49, 0.27, 0.14] : roll ? [] : [0.21, 0.09];
+        let end = when;
+        for (let i = 0; i < taps.length; i++) {
+          const delay = audio.createDelay(3),
+            gain = audio.createGain();
+          delay.delayTime.value = step * (i + 1) * (echo ? 0.75 : 0.5);
+          gain.gain.value = taps[i];
+          out.connect(delay).connect(gain).connect(parent);
+        }
+        for (let i = 0; i < (roll ? 4 : 1); i++) {
+          const time = when + (i * step) / 4;
+          const env = audio.createGain(),
+            g = env.gain;
+          g.setValueAtTime(0, time);
+          g.linearRampToValueAtTime(
+            sweep ? 0.23 : roll ? 0.33 + 0.1 * i : echo ? 0.52 : 0.86,
+            time + (sweep ? length * 0.8 : 0.005),
+          );
+          g.exponentialRampToValueAtTime(0.0001, time + length);
+          env.connect(out);
+          let source;
+          if (sweep) {
+            source = audio.createBufferSource();
+            source.buffer = noise;
+            const filter = audio.createBiquadFilter();
+            filter.type = "bandpass";
+            filter.Q.value = 1.3;
+            filter.frequency.setValueAtTime(110, time);
+            filter.frequency.exponentialRampToValueAtTime(930, time + length);
+            source.connect(filter).connect(env);
+          } else {
+            source = audio.createOscillator();
+            source.frequency.setValueAtTime(roll ? 135 : echo ? 155 : 115, time);
+            source.frequency.exponentialRampToValueAtTime(
+              roll ? 61 : echo ? 64 : 45,
+              time + Math.min(0.08, length * 0.6),
+            );
+            source.connect(env);
+          }
+          source.start(time);
+          source.stop(time + length);
+          end = time + length;
+        }
+        setTimeout(() => out.disconnect(), Math.ceil((end - when + 2.5 * step + 0.1) * 1000));
+      }
+      const heavy = [9.6, 9.6, 9.6, -6.7, -1.9, -9.5],
+        slam = [11, 10, 9, -6, -3, -10],
+        pocket = [8, 7, 5, -4, -3, -8],
+        gate = [-3, -5, -6, -10, -10, -12];
       const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       function state(label) {
         button.setAttribute("aria-pressed", String(on));
         button.title = label;
         button.setAttribute("aria-label", "Surprise · " + label);
       }
-      const offLabel = "Adaptive bass + DJ filters · temporarily changes Spotify EQ";
+      const offLabel =
+        "Heavy bass, rolls + echoes · start at low volume · temporarily changes Spotify EQ";
       state(offLabel);
       function warn(message) {
         state(message);
@@ -3456,6 +3574,7 @@ THE SOFTWARE.
         session = null;
       }
       async function stop(error = false) {
+        disconnectFX();
         revision++;
         on = false;
         state(offLabel);
@@ -3478,6 +3597,7 @@ THE SOFTWARE.
         if (session || localStorage.getItem(storage)) return stop();
         pending = true;
         button.disabled = true;
+        openFX();
         const token = ++revision;
         try {
           const original = await read();
@@ -3504,6 +3624,7 @@ THE SOFTWARE.
             }
           warn("Surprise needs Spotify desktop EQ on this device");
         } finally {
+          if (!on) disconnectFX();
           pending = false;
           button.disabled = false;
         }
@@ -3518,9 +3639,9 @@ THE SOFTWARE.
         if (on || pending) void stop();
       });
       function apply(label, target, now) {
-        if (writing || now - lastMove < 330) return;
-        lastMove = now;
+        if (writing || now - lastMove < 82) return;
         if (target.every((g, i) => session.last[i] === g)) return;
+        lastMove = now;
         state("On · " + label);
         writing = (async () => {
           session.next = target;
@@ -3545,47 +3666,78 @@ THE SOFTWARE.
           return;
         }
         if (!playing || !id) {
+          if (previous >= 0) {
+            clearFX();
+            lastMove = -Infinity;
+          }
           previous = -1;
           apply("Paused", session.active ? session.gains : [0, 0, 0, 0, 0, 0], now);
           return;
         }
         if (trackId !== id || previous < 0 || t < previous - 0.12 || t > previous + 0.65) {
+          clearFX();
           trackId = id;
           slow = level;
           peak = 0;
-          lastBeat = -Infinity;
-          count = 0;
-          dropEnd = 0;
+          previous = t;
+          period = 0.5;
+          lastBeat = lastDrop = -Infinity;
+          lastHit = count = dropEnd = 0;
           serial = seq;
           lastMove = -Infinity;
         }
-        const elapsed = previous < 0 ? 0 : Math.min(0.1, Math.max(0, t - previous));
+        volumeFX();
+        const elapsed = Math.min(0.1, Math.max(0, t - previous));
         previous = t;
         slow += (level - slow) * (1 - Math.exp(-elapsed / 2.8));
         peak = Math.max(peak * Math.exp(-elapsed / 0.33), bass);
         const edge = beat
           ? beat.start > lastBeat + 0.18
-          : live && (seq !== serial || hit > 0.68) && t - lastBeat > 0.29;
+          : live &&
+            (seq !== serial || (hit > 0.69 && lastHit < 0.45)) &&
+            t - lastBeat > Math.max(0.26, period * 0.64);
         serial = seq;
+        lastHit = hit;
         if (edge) {
-          lastBeat = beat ? beat.start : t;
+          const time = beat ? beat.start : t,
+            interval = time - lastBeat;
+          if (beat?.duration >= 0.28 && beat.duration <= 0.9) period = beat.duration;
+          else if (interval >= 0.28 && interval <= 0.9) period += 0.35 * (interval - period);
+          if (interval > 1.8) count = 0;
+          lastBeat = time;
           count++;
         }
-        if (drop > 0.42 || (edge && level > slow + 0.17 && bass > 0.62)) dropEnd = t + 1.15;
-        // Short filter breaks resolve on the next phrase. Limit changes to
-        // musical accents, never stream the frame rate into native settings.
-        if (t < dropEnd) return apply("Drop", [5.5, 3, -2, -1, 0, 1], now);
-        if (!edge && t - lastBeat < 1.5 && count > 0) return;
-        if (count > 0 && t - lastBeat < 1.5) {
-          const phase = count % 32;
-          if (phase === 31 || phase === 30) return apply("High pass", [-7, -4, -1, 1, 1, 0], now);
-          if (phase === 15 || phase === 14) return apply("Underwater", [2, 1, -1, -3, -6, -9], now);
-          if (phase === 0 || phase === 16) return apply("Punch", [5, 3, -1, -1, 0, 1], now);
+        const phase = (count - 1) % 32,
+          age = t - lastBeat;
+        const dropNow = drop > 0.42 || (edge && level > slow + 0.17 && bass > 0.62);
+        if (
+          t - lastDrop >= Math.max(1.9, period * 4) &&
+          (dropNow || (edge && count > 1 && (phase === 0 || phase === 16) && level > 0.1))
+        ) {
+          lastDrop = t;
+          dropEnd = t + period * 1.85;
+          accent("slam", period);
         }
-        if (level < 0.13 || level < slow * 0.65) return apply("Breakdown", [1, 0.5, 0, 0, 0, -1], now);
-        if (high > 0.55 && peak < 0.48) return apply("Build", [2, 1, -1, 0, 1, 1], now);
-        if (peak > 0.6) return apply("Bass drive", [4, 2, -1, -1, 0, 0], now);
-        apply("Groove", [3, 1.5, -0.5, 0, 0, 0.5], now);
+        if (t < dropEnd) return apply("Drop", slam, now);
+        if (age < period * 1.12 && level > 0.06) {
+          if (edge) {
+            if (phase === 14 || phase === 30) accent("lift", period);
+            if (phase === 15 || phase === 31) accent("roll", period);
+            if (phase === 6 || phase === 22) accent("echo", period);
+          }
+          if (phase === 15 || phase === 31) {
+            // Two bass cuts timed from playback position. Never seek or alter volume.
+            const slice = Math.floor((age / period) * (period >= 0.42 ? 4 : 2));
+            return apply("Stutter", slice % 2 === 0 ? gate : heavy, now);
+          }
+          if (phase === 14 || phase === 30) return apply("Filtered build", [4, 3, 1, -7, -9, -12], now);
+          if (phase === 6 || phase === 22) return apply("Dub echo", [8, 7, 6, -6, -7, -11], now);
+          if (!edge && age < period) return;
+        }
+        if (level > 0.01 && (level < 0.13 || level < slow * 0.65))
+          return apply("Breakdown", pocket, now);
+        if (high > 0.58 && peak < 0.48) return apply("Low sweep", [9, 8, 7, -5, -5, -11], now);
+        apply("Bass drive", heavy, now);
       }
       return {
         tick,
@@ -4453,7 +4605,7 @@ THE SOFTWARE.
           item.action.disabled =
             !canInstall && !(item === settings && ["current", "offline"].includes(state));
           item.label.textContent =
-            (item === settings && !version ? "Prism 16.3 · " : "") +
+            (item === settings && !version ? "Prism 16.4 · " : "") +
             labels[state] +
             (canInstall && item !== bar ? " " + version : "");
         }
