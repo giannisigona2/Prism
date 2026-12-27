@@ -271,6 +271,7 @@
       echoes.forEach((x) => x.remove());
       echoes = [];
       transportClock = {};
+      camera = origin = null;
       sceneName = "";
       sizeKey = "";
       oldRow = oldWord = null;
@@ -2150,7 +2151,7 @@ THE SOFTWARE.
     // created by prism.macroworks.co.uk
     // All letters are visible on the cue. Animate their geometry, never their
     // start times. Bound the travel when two words are very close together.
-    function typeMotion(node, word, scene, seconds) {
+    function typeMotion(node, word, scene, seconds, newCue) {
       const n = kinetic.indexOf(scene);
       if (
         n < 0 ||
@@ -2163,13 +2164,15 @@ THE SOFTWARE.
       const chars = Array.from(word),
         duration = Math.min(570, seconds * 910);
       if (duration < 65) return;
-      const amount = Math.min(1, duration / 265, 11 / chars.length);
+      const changing = camera && cameraScene !== scene;
+      const amount = Math.min(0.92, duration / 310, 10 / chars.length) * (changing ? 0.72 : 1);
       const flip = Number(line.dataset.cut) % 2 ? 1 : -1;
       node.replaceChildren(
         ...chars.map((ch, i) => {
           const part = document.createElement("span");
           part.textContent = ch;
           part.style.display = "inline-block";
+          if (!newCue) return part;
           const x = (2 * i) / Math.max(1, chars.length - 1) - (chars.length > 1 ? 1 : 0);
           const s = i % 2 ? -flip : flip,
             k = x * amount,
@@ -2229,10 +2232,11 @@ THE SOFTWARE.
         rz = drift * 6;
         zoom += 0.1 * sweep;
       }
+      const bank = Math.min(1, x * 7) * (1 - x);
       if (n === 1) {
-        ry = side * (1 - x) * 26;
-        rz = side * (1 - x) * -13 + 4 * s;
-        zoom += 0.14 * sweep - 0.13 * (1 - x);
+        ry = side * bank * 26;
+        rz = side * bank * -13 + 4 * s;
+        zoom += 0.14 * sweep - 0.13 * bank;
       }
       if (n === 2) {
         dx = 4.1 * s;
@@ -2242,9 +2246,9 @@ THE SOFTWARE.
         zoom += 0.075 * sweep;
       }
       if (n === 3) {
-        dx = side * (1 - x) * 5;
-        ry = side * (1 - x) * 25;
-        rz = side * (1 - x) * 9;
+        dx = side * bank * 5;
+        ry = side * bank * 25;
+        rz = side * bank * 9;
         zoom += 0.16 * sweep;
       }
       if (n === 4) {
@@ -2255,7 +2259,64 @@ THE SOFTWARE.
         rz = drift * -5;
         zoom += 0.09 * sweep;
       }
-      return `perspective(max(130vh,105vw)) translate3d(${dx}vw,${dy}vh,0) rotateZ(${rz}deg) rotateY(${ry}deg) rotateX(${rx}deg) scale(${zoom + 0.065 * e})`;
+      return { dx, dy, rx, ry, rz, z: 0, zoom: zoom + 0.065 * e };
+    }
+
+    // created by prism.macroworks.co.uk
+    // Start each cut from the actual last frame, including interrupted cuts.
+    // Interpolate the camera only; the playback clock still picks the word.
+    const blendMs = 440;
+    let camera = null,
+      origin = null,
+      cutAt = 0,
+      cameraScene = "",
+      cameraTrack = "";
+    function poseWord(motion, time, progress, side, energy, sway, z, w, h, wordCue) {
+      const enabled = theme === "prism" && !soft;
+      const legacy = enabled && wordCue;
+      const target =
+        motion >= 0
+          ? kineticPose(motion, time, progress, side, energy)
+          : {
+              dx: sway * (legacy ? 1.34 : 1.1),
+              dy: side * energy * (legacy ? 0.83 : 0.7) + (legacy ? 0.42 * Math.sin(time * 2.1) : 0),
+              z: z * (legacy ? 1.12 : 1),
+              rz: sway * (legacy ? 3.5 : 3) + side * energy * (legacy ? 2.4 : 2.1),
+              ry: sway * (legacy ? 5.9 : 5) + side * energy * (legacy ? 3.5 : 3),
+              rx: energy * (legacy ? 10.4 : 9),
+              zoom: legacy ? 1 + 0.016 * energy : 1,
+            };
+      target.lens = motion >= 0 ? Math.max(1.3 * h, 1.05 * w) : 900;
+      target.sleeve = sceneName === "sleeve" && enabled ? 20 : 0;
+      target.tail = motion >= 0 ? 0 : 1;
+      const now = performance.now();
+      if (!enabled || cameraTrack !== uri) {
+        origin = null;
+        camera = null;
+      } else if (camera && cameraScene !== sceneName) {
+        origin = camera;
+        cutAt = now;
+      }
+      cameraTrack = uri;
+      cameraScene = enabled ? sceneName : "";
+      if (origin) {
+        const u = Math.min(1, Math.max(0, (now - cutAt) / blendMs));
+        const mix = u * u * (3 - 2 * u);
+        for (const k in origin) target[k] = origin[k] + (target[k] - origin[k]) * mix;
+        if (u === 1) origin = null;
+      }
+      camera = enabled ? target : null;
+      const lens = enabled ? Math.round(target.lens) + "px" : "";
+      if (stage.style.perspective !== lens) stage.style.perspective = lens;
+      // Sleeve's layout is already shifted 20vw by CSS. Offset it while
+      // sliding in or out, without reflowing the entire stage on each frame.
+      const offset = target.sleeve - (enabled && sceneName === "sleeve" ? 20 : 0);
+      stage.style.translate = offset ? offset + "vw" : "";
+      const { dx, dy, rx, ry, rz } = target;
+      // Grow back from the narrower sleeve column as it slides into centre.
+      const zoom = target.zoom * (1 - Math.max(0, offset) * (motion >= 0 ? 0.011 : 0.017));
+      line.style.transform = `translate3d(${dx}vw,${dy}vh,${target.z}px) rotateZ(${rz}deg) rotateY(${ry}deg) rotateX(${rx}deg) scale(${zoom})`;
+      return target.tail;
     }
     const dissolve = document.createElement("canvas");
     dissolve.className = "prism-blend";
@@ -2270,7 +2331,13 @@ THE SOFTWARE.
       context.clearRect(0, 0, w, h);
       context.drawImage(cv, 0, 0, dissolve.width, dissolve.height);
       dissolve.getAnimations().forEach((x) => x.cancel());
-      dissolve.animate([{ opacity: 0.96 }, { opacity: 0 }], { duration: 350, easing: "ease-out" });
+      dissolve.animate(
+        [
+          { opacity: 0.96, scale: "1" },
+          { opacity: 0, scale: "1.035" },
+        ],
+        { duration: blendMs, easing: "cubic-bezier(.36,0,.64,1)" },
+      );
     }
 
     // Infer a short-lived pulse only after four consistent onsets.
@@ -3530,6 +3597,7 @@ THE SOFTWARE.
       painter.reset();
       theme = themePicker.value = value;
       el.dataset.theme = value;
+      camera = origin = null;
       sceneName = "";
       sizeKey = "";
       lastDraw = -1;
@@ -3782,7 +3850,13 @@ THE SOFTWARE.
         );
         if (ratio < 1) line.style.fontSize = Math.min(h * 0.218, w * 0.151) * ratio + "px";
         if (s && !s.line)
-          typeMotion(hero, word, sceneName, Math.min(s.end, seq[s.j + 1]?.start ?? Infinity) - time);
+          typeMotion(
+            hero,
+            word,
+            sceneName,
+            Math.min(s.end, seq[s.j + 1]?.start ?? Infinity) - time,
+            newCue,
+          );
         if (s?.line) {
           let size = parseFloat(getComputedStyle(line).fontSize);
           while (hero.offsetHeight > h * 0.39 && size > 16) {
@@ -3803,22 +3877,7 @@ THE SOFTWARE.
         progress = Math.min(1, Math.max(0, (time - s.start) / span));
         stackUntil = span * (1 - progress);
       }
-      line.style.transform =
-        motion >= 0
-          ? kineticPose(motion, time, progress, side, energy)
-          : "translate3d(" +
-            sway * 1.1 +
-            "vw," +
-            side * energy * 0.7 +
-            "vh," +
-            z +
-            "px) rotateZ(" +
-            (sway * 3 + side * energy * 2.1) +
-            "deg) rotateY(" +
-            (sway * 5 + side * energy * 3) +
-            "deg) rotateX(" +
-            energy * 9 +
-            "deg)";
+      const trail = poseWord(motion, time, progress, side, energy, sway, z, w, h, !!s && !s.line);
       stage.style.transform = soft
         ? "none"
         : "translate(" +
@@ -3840,7 +3899,7 @@ THE SOFTWARE.
           "px 0 rgba(" +
           b +
           ",.52))";
-      tail.style.opacity = soft || motion >= 0 ? 0 : Math.min(0.58, hit * 0.28 + drop * 0.4);
+      tail.style.opacity = soft ? 0 : trail * Math.min(0.58, hit * 0.28 + drop * 0.4);
       tail.style.transform =
         "translateZ(-115px) scale(" + (1.22 + 0.39 * energy) + ") rotateZ(" + side * energy * 7 + "deg)";
     }
@@ -4294,6 +4353,7 @@ THE SOFTWARE.
         retry = 0;
         el.hidden = true;
         painter.stop();
+        camera = origin = null;
         cancelAnimationFrame(frame);
         if (document.fullscreenElement === el) document.exitFullscreen().catch(() => {});
         full = false;
@@ -4456,7 +4516,7 @@ THE SOFTWARE.
           item.action.disabled =
             !canInstall && !(item === settings && ["current", "offline"].includes(state));
           item.label.textContent =
-            (item === settings && !version ? "Prism 16.9 · " : "") +
+            (item === settings && !version ? "Prism 16.10 · " : "") +
             labels[state] +
             (canInstall && item !== bar ? " " + version : "");
         }
