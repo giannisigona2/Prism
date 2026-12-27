@@ -43,6 +43,28 @@ class DelayTests {
                 last=peak;
             }
         }
+        foreach(int beat in new[]{280,500,900}) foreach(bool roll in new[]{true,false}){
+            var delay=new Dub.Delay();
+            short[] input=new short[2*Rate];
+            // End on a gap longer than the current slice. The preceding
+            // syllable should be selected even though this cue is quiet.
+            int gap=(int)(Rate*beat*.45/1000);
+            for(int i=0;i<Rate-gap;i++)
+                input[i*2]=input[i*2+1]=(short)(21000*Math.Sin(2*Math.PI*880*i/Rate));
+            delay.Push(input,Rate);
+            short[] wet=delay.Render(roll,beat,true,37);
+            if(Energy(wet)<1300)throw new Exception("Missed phrase before gap");
+            int pulses=0,last=-10000;
+            for(int i=0;i<wet.Length;i+=2){
+                if(Math.Abs((int)wet[i])>5550||Math.Abs((int)wet[i+1])>5550)throw new Exception("Peak limit");
+                if(Math.Abs((int)wet[i])<400)continue;
+                if(i-last>48)pulses++;
+                last=i;
+            }
+            if(pulses!=(roll?6:3))throw new Exception("Unexpected repeat count: "+pulses);
+            if(Energy(delay.Render(roll,beat,true,0))!=0)throw new Exception("Mute");
+        }
+
         Console.WriteLine("PASS repeat pitch, fade, low end and stereo balance at 3 tempos");
     }
 }

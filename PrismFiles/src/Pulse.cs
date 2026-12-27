@@ -432,7 +432,8 @@ class Dub : IDisposable {
     }
 
     internal class Delay {
-        static readonly double[] rollGain={.39,.44,.36,.21},echoGain={.31,.17,.085};
+        static readonly double[] rollGain={.78,.93,.79,.54},echoGain={.84,.54,.33};
+        static readonly double[] ratchetGain={.73,.86,.78,.87,.69,.48};
         readonly short[] ring=new short[Rate*2];
         int cursor,available;
         public void Push(short[] block,int frames) {
@@ -442,32 +443,73 @@ class Dub : IDisposable {
             }
             available=Math.Min(Rate,available+frames);
         }
-        public short[] Render(bool roll,int beat) {
-            // Loop a sixteenth for the fill or throw the preceding half-beat
-            // into three fading dotted-eighth taps, at the original sample rate.
-            int step=(int)Math.Round(Rate*beat*(roll?.25:.75)/1000);
-            int n=roll?step:step*2/3, repeats=roll?4:3;
+        // Prefer the latest syllable. If the cue lands on a gap, look back
+        // at most half a beat for a stronger centered, midrange slice.
+        int ChooseStart(int frames,int lookback) {
+            int latest=(cursor+ring.Length-frames*2)%ring.Length,chosen=latest;
+            double best=0;
+            for(int offset=0;offset<=Math.Min(available-frames,lookback);offset+=Rate/100){
+                int start=(latest+ring.Length-2*offset)%ring.Length;
+                double energy=0,prior=0;
+                for(int i=0;i<frames;i+=8){
+                    int at=(start+2*i)%ring.Length;
+                    double mid=(ring[at]+ring[at+1])*.5;
+                    if(i>0)energy+=Math.Abs(mid-prior);
+                    prior=mid;
+                }
+                double score=energy*(1-.35*offset/Math.Max(1,lookback));
+                if(offset==0||score>best*1.5){best=score;chosen=start;}
+            }
+            return chosen;
+        }
+        // Compress only peaks in the return. A single loud consonant should
+        // not turn down the whole phrase. Leave the Spotify stream untouched.
+        static short Limit(double sample,int volume) {
+            double ceiling=15000.0*volume/100;
+            if(ceiling<=0)return 0;
+            double knee=ceiling*.76,level=Math.Abs(sample);
+            if(level<=knee)return (short)sample;
+            double room=ceiling-knee;
+            return (short)(Math.Sign(sample)*(knee+room*(level-knee)/(room+level-knee)));
+        }
+        public short[] Render(bool roll,int beat,bool alternate=false,int volume=100) {
+            double quarter=Rate*beat/1000.0;
+            int step=(int)Math.Round(quarter*(roll?.25:alternate?.5:.75));
+            int n=roll?step:alternate?(int)(step*.83):step*2/3;
             if(available<n)return null;
             int first=roll?0:step-n;
-            short[] wet=new short[(first+step*(repeats-1)+n)*2];
-            int start=(cursor+ring.Length-2*n)%ring.Length;
-            // Preserve the dry track. Reduce only the repeated low end and
-            // wide backing instruments so the original bass carries the beat.
-            double lowL=0,lowR=0;
+            bool ratchet=roll&&alternate;
+            double[] gains=ratchet?ratchetGain:roll?rollGain:echoGain;
+            int start=ChooseStart(n,(int)(quarter*.5));
+            // Keep sub-bass and wide backing instruments out of the way.
+            // Reuse the filtered slice at its original sample rate on every tap.
+            double lowL=0,lowR=0,energy=0;
             double k=1-Math.Exp(-2*Math.PI*185/Rate);
-            for(int i=0;i<n;i++) {
-                int at=(start+i*2)%ring.Length;
+            float[] slice=new float[n*2];
+            for(int i=0;i<n;i++){
+                int at=(start+2*i)%ring.Length;
                 double l=ring[at],r=ring[at+1];
                 lowL+=k*(l-lowL);lowR+=k*(r-lowR);
                 l-=.83*lowL;r-=.83*lowR;
                 double center=(l+r)*.5,side=(l-r)*.24;
-                double edge=Math.Min(1,Math.Min(i,n-1-i)/240.0);
-                double fade=.5-.5*Math.Cos(Math.PI*edge);
-                for(int tap=0;tap<repeats;tap++){
-                    double gain=fade*(roll?rollGain[tap]:echoGain[tap]);
-                    int dest=2*(first+tap*step+i);
-                    wet[dest]=(short)((center+side)*gain);
-                    wet[dest+1]=(short)((center-side)*gain);
+                slice[i*2]=(float)(center+side);
+                slice[i*2+1]=(float)(center-side);
+                energy+=center*center;
+            }
+            double rms=Math.Sqrt(energy/n);
+            double lift=rms<120?1:Math.Min(1.65,Math.Max(1,4200*volume/100.0/rms));
+            short[] wet=new short[(first+(roll?4*step:2*step+n))*2];
+            for(int tap=0;tap<gains.Length;tap++){
+                bool fast=ratchet&&tap>=2;
+                int offset=fast?2*step+(tap-2)*step/2:tap*step;
+                int length=fast?step/2:n;
+                double pan=roll?0:(tap%2==0?.29:-.29)*(alternate?-1:1);
+                for(int i=0;i<length;i++){
+                    double edge=Math.Min(1,Math.Min(i,length-1-i)/200.0);
+                    double gain=(.5-.5*Math.Cos(Math.PI*edge))*gains[tap]*lift;
+                    int dest=2*(first+offset+i);
+                    wet[dest]=Limit(slice[2*i]*gain*(1-Math.Max(0,pan)),volume);
+                    wet[dest+1]=Limit(slice[2*i+1]*gain*(1+Math.Min(0,pan)),volume);
                 }
             }
             return wet;
@@ -522,6 +564,7 @@ class Dub : IDisposable {
         try {
             client=Init(SpotifyPid(),out reader);
             var delay=new Delay();
+            int rolls=0,echoes=0;
             short[] block=new short[Rate*2];
             int lastSignal=Environment.TickCount-3000;
             using(var wet=new Wet()){
@@ -542,16 +585,10 @@ class Dub : IDisposable {
                     status=unchecked(Environment.TickCount-lastSignal)<550?"live":"silent";
                     int command=Interlocked.Exchange(ref trigger,0);
                     if(command!=0 && !done && status=="live"){
-                        short[] pcm=delay.Render(command<0,Math.Abs(command));
-                        if(pcm!=null && !done){
-                            // Process loopback can precede the player's volume control.
-                            // Cap the return relative to the slider, without normalizing quiet input.
-                            int peak=1;
-                            foreach(short sample in pcm)peak=Math.Max(peak,Math.Abs((int)sample));
-                            double gain=Math.Min(1,15000.0*volume/(100*peak));
-                            if(gain<1)for(int i=0;i<pcm.Length;i++)pcm[i]=(short)(pcm[i]*gain);
-                            if(!done)wet.Play(pcm);
-                        }
+                        bool roll=command<0;
+                        bool alternate=((roll?rolls++:echoes++)&1)!=0;
+                        short[] pcm=delay.Render(roll,Math.Abs(command),alternate,volume);
+                        if(pcm!=null&&!done)wet.Play(pcm);
                     }
                 }
             }

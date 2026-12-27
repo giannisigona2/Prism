@@ -208,7 +208,7 @@ test("Real mix commands require an audible Spotify track and a live helper", asy
   for (let i = 2; i <= 15; i++) await beat(i);
   assert.deepEqual(
     messages.filter((x) => /^[er]/.test(x)),
-    ["e500", "r500"],
+    ["e500", "r500", "e500", "r500"],
   );
   muted = true;
   await beat(16);

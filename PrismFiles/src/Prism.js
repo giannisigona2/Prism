@@ -3647,8 +3647,8 @@ THE SOFTWARE.
         // no oscillator, playback-rate change or EQ automation.
         if (!edge || level <= 0.06 || dubStatus !== "live" || drop > 0.42) return;
         const phase = (count - 1) % 16;
-        if (phase === 6) cueDub("e", period);
-        if (phase === 15) cueDub("r", period);
+        if (phase === 2 || phase === 10) cueDub("e", period);
+        if (phase === 7 || phase === 15) cueDub("r", period);
       }
       return {
         tick,
@@ -4517,7 +4517,7 @@ THE SOFTWARE.
           item.action.disabled =
             !canInstall && !(item === settings && ["current", "offline"].includes(state));
           item.label.textContent =
-            (item === settings && !version ? "Prism 16.6 · " : "") +
+            (item === settings && !version ? "Prism 16.7 · " : "") +
             labels[state] +
             (canInstall && item !== bar ? " " + version : "");
         }
