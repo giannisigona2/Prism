@@ -96,3 +96,66 @@ test("a release replaced after the prompt needs a new click", async () => {
   await request("update-install", next);
   assert.deepEqual(accepted, [offer.version, next.version]);
 });
+
+test("update return restores playback and fullscreen once, never after failure", () => {
+  const js = fs.readFileSync(require.resolve("../src/Prism.js"), "utf8");
+  const code = js.slice(
+    js.indexOf("const releaseLabel ="),
+    js.indexOf("// Share a single pending release"),
+  );
+  const boot = Function(
+    "P",
+    "localStorage",
+    "el",
+    "toggle",
+    "window",
+    "setInterval",
+    "clearInterval",
+    "nowItem",
+    "durationMs",
+    code +
+      ";return {arm(){pendingVersion=releaseVersion;updateReturn('installing')},updateReturn,restoreReturn}",
+  );
+  for (const playing of [true, false]) {
+    let saved,
+      tick,
+      shown = false;
+    const calls = [];
+    const item = { uri: "spotify:track:1234567890123456789012" };
+    const player = {
+      data: { item },
+      getProgress: () => 48500,
+      isPlaying: () => playing,
+      seek: (n) => calls.push(n),
+      play: () => calls.push("play"),
+      pause: () => calls.push("pause"),
+    };
+    const init = (hidden) =>
+      boot(
+        player,
+        { getItem: () => saved, setItem: (_, v) => (saved = v), removeItem: () => (saved = null) },
+        { hidden },
+        () => (shown = true),
+        { addEventListener() {}, removeEventListener() {} },
+        (fn) => (tick = fn),
+        () => (tick = null),
+        () => item,
+        () => 180000,
+      );
+    const old = init(!playing);
+    old.arm();
+    old.updateReturn("failed");
+    assert.equal(saved, null);
+    old.arm();
+    player.getProgress = () => 0;
+    player.isPlaying = () => !playing;
+    const fresh = init(true);
+    fresh.restoreReturn();
+    tick();
+    assert.equal(shown, playing);
+    assert.equal(saved, null);
+    assert.deepEqual(calls, playing ? [48500, "play"] : ["pause", 48500]);
+    fresh.restoreReturn();
+    assert.equal(tick, null);
+  }
+});

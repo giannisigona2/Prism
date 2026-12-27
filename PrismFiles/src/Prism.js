@@ -4755,7 +4755,14 @@ THE SOFTWARE.
           el.classList.add("idle");
       }, 3300);
     }
+    const expand = document.createElement("button");
+    expand.className = "prism-expand";
+    expand.hidden = true;
+    expand.textContent = "Enter fullscreen";
+    expand.onclick = () => el.requestFullscreen?.().catch(() => {});
+    q(".exit").before(expand);
     function toggle() {
+      expand.hidden = true;
       if (!el.hidden) {
         echoes.forEach((x) => x.remove());
         echoes = [];
@@ -4785,12 +4792,18 @@ THE SOFTWARE.
       track();
       data(uri);
       last = null;
-      if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+      if (el.requestFullscreen)
+        el.requestFullscreen().catch(() => {
+          // Native fullscreen can require a fresh user gesture after a restart.
+          if (!el.hidden) expand.hidden = false;
+        });
       render();
     }
     document.addEventListener("fullscreenchange", () => {
-      if (document.fullscreenElement === el) full = true;
-      else if (full && !el.hidden) toggle();
+      if (document.fullscreenElement === el) {
+        full = true;
+        expand.hidden = true;
+      } else if (full && !el.hidden) toggle();
     });
     el.onpointerdown = wake;
     el.onmousemove = wake;
@@ -4858,6 +4871,114 @@ THE SOFTWARE.
       "#prism .prism-offline:not([hidden]){position:absolute;z-index:10;top:1%;left:50%;transform:translateX(-50%);max-width:94%;width:max-content;text-align:center;background:#261c15f7;border:1px solid #ffbd6366;border-radius:16px;padding:4px 12px;font:600 clamp(10px,1vw,14px) system-ui;color:#ffdda5}";
     let disconnectedAt = Date.now();
     // created by prism.macroworks.co.uk
+    const releaseLabel = "Prism 16.20 · ",
+      releaseVersion = releaseLabel.split(" ")[1];
+    // created by prism.macroworks.co.uk
+    // Only a confirmed in-app update can arm this short-lived, single-use handoff.
+    const resumeKey = "prism-update-return";
+    const songId = /^spotify:track:[a-zA-Z0-9]{22}$/;
+    let pendingVersion = "",
+      captureTimer;
+    function captureReturn() {
+      if (!pendingVersion) return;
+      try {
+        const id = nowItem()?.uri;
+        const saved = { version: pendingVersion, at: Date.now(), fullscreen: !el.hidden };
+        const position = songId.test(id) ? P.getProgress() : null;
+        if (Number.isFinite(position) && position >= 0) {
+          saved.id = id;
+          saved.position = Math.round(position);
+          saved.playing = !!P.isPlaying();
+        }
+        localStorage.setItem(resumeKey, JSON.stringify(saved));
+      } catch {}
+    }
+    function updateReturn(state) {
+      if (!pendingVersion) return;
+      if (state === "installing") {
+        captureReturn();
+        clearInterval(captureTimer);
+        const started = Date.now();
+        captureTimer = setInterval(() => {
+          if (Date.now() - started > 30000) clearInterval(captureTimer);
+          else captureReturn();
+        }, 250);
+      } else if (["failed", "idle", "ready", "checking", "offline", "current"].includes(state)) {
+        clearInterval(captureTimer);
+        pendingVersion = "";
+        if (state !== "current")
+          try {
+            localStorage.removeItem(resumeKey);
+          } catch {}
+      }
+    }
+    function restoreReturn() {
+      let saved;
+      try {
+        const raw = localStorage.getItem(resumeKey);
+        if (!raw) return;
+        localStorage.removeItem(resumeKey);
+        saved = JSON.parse(raw);
+      } catch {
+        return;
+      }
+      const age = Date.now() - saved?.at;
+      if (saved?.version !== releaseVersion || !Number.isFinite(age) || age < 0 || age > 180000) return;
+      if (saved.fullscreen === true && el.hidden) toggle();
+      if (
+        !songId.test(saved.id) ||
+        !Number.isSafeInteger(saved.position) ||
+        saved.position < 0 ||
+        typeof saved.playing !== "boolean"
+      )
+        return;
+      const start = performance.now();
+      let opened = false;
+      // Prefer Spotify's own loaded item so playlist context and queue survive.
+      const stop = () => {
+        clearInterval(timer);
+        window.removeEventListener("pointerdown", cancel, true);
+        window.removeEventListener("keydown", cancel, true);
+      };
+      function cancel(e) {
+        if (e.isTrusted) stop();
+      }
+      const timer = setInterval(() => {
+        const elapsed = performance.now() - start;
+        if (elapsed > 18000) {
+          stop();
+          return;
+        }
+        try {
+          const current = P.data?.item?.uri || P.origin?._state?.item?.uri;
+          if (current !== saved.id) {
+            if (elapsed < 3500 || opened || !P.playUri || P.origin?._state?.isLoading) return;
+            if (current && (!songId.test(current) || P.isPlaying())) {
+              stop();
+              return;
+            }
+            opened = true;
+            Promise.resolve(
+              P.playUri(saved.id, { seekTo: saved.position, paused: !saved.playing }),
+            ).catch(stop);
+            return;
+          }
+          const duration = durationMs();
+          if (!duration || P.origin?._state?.isLoading || P.origin?._state?.isBuffering) return;
+          const pos = Math.min(saved.position, duration - 1);
+          const now = P.getProgress(),
+            running = P.isPlaying();
+          if (!Number.isFinite(now)) return;
+          stop();
+          if (!saved.playing && running) P.pause();
+          if (Math.abs(now - pos) > 150) P.seek(pos);
+          if (saved.playing && !running) P.play();
+        } catch {}
+      }, 160);
+      window.addEventListener("pointerdown", cancel, true);
+      window.addEventListener("keydown", cancel, true);
+    }
+
     // Share a single pending release between the playbar, fullscreen and settings.
     const updatesUI = (() => {
       const labels = {
@@ -4890,8 +5011,10 @@ THE SOFTWARE.
           if (!e.isTrusted || action.disabled) return;
           if (state === "ready" || state === "failed") {
             later = "";
-            if (library10.update({ op: "update-install", version })) set({ state: "starting", version });
-            else set({ state: "idle" });
+            if (library10.update({ op: "update-install", version })) {
+              pendingVersion = version;
+              set({ state: "starting", version });
+            } else set({ state: "idle" });
           } else if (where === "prism-settings") library10.update({ op: "update-status", check: true });
         };
         wrap.append(action);
@@ -4920,6 +5043,7 @@ THE SOFTWARE.
         if (!Object.hasOwn(labels, message.state)) return;
         const was = state;
         state = message.state;
+        updateReturn(state);
         // A successful in-place update keeps the library connection alive.
         // Only reload after this UI actually observed installation finish.
         if (was === "installing" && state === "current") {
@@ -4954,7 +5078,7 @@ THE SOFTWARE.
           item.action.disabled =
             !canInstall && !(item === settings && ["current", "offline"].includes(state));
           item.label.textContent =
-            (item === settings && !version ? "Prism 16.19 · " : "") +
+            (item === settings && !version ? releaseLabel : "") +
             labels[state] +
             (canInstall && item !== bar ? " " + version : "");
         }
@@ -5486,6 +5610,7 @@ html .prism-release.busy .prism-upgrade svg{box-sizing:border-box;border:2px sol
 html .prism-release.busy .prism-upgrade path{visibility:hidden}
 @keyframes prism-install-spin{to{transform:rotate(360deg)}}
 #prism.idle header .prism-full{pointer-events:none}
+#prism .prism-expand[hidden]{display:none!important}
 @media(max-width:1440px){html .prism-bar .prism-upgrade{padding:0;width:30px;height:30px}html .prism-bar .prism-upgrade span{display:none}}
 @media(max-width:720px){#prism header .prism-full .prism-upgrade{font-size:12px;padding:0 9px}#prism header .prism-full{padding:2px}}
 @media(prefers-reduced-motion:reduce){html .prism-release.busy .prism-upgrade svg{animation:none}}
@@ -5522,6 +5647,7 @@ html .prism-release.busy .prism-upgrade path{visibility:hidden}
     }
     mountSkin();
     setInterval(mountSkin, 1500);
+    restoreReturn();
   }
 })();
 // created by prism.macroworks.co.uk
