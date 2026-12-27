@@ -1495,100 +1495,216 @@ THE SOFTWARE.
     const arena = makeArena(cv);
     // created by prism.macroworks.co.uk
     const kinetic = ["ripple", "iris", "braid", "facet", "magnet"];
+    // created by prism.macroworks.co.uk
     function kineticFrame(c, { name, t, bass, hit, impact, a, b, soft, high }) {
       const mode = kinetic.indexOf(name);
       if (mode < 0) return false;
       const { sin, cos, PI } = Math,
         T = 2 * PI,
         w = c.canvas.width,
-        h = c.canvas.height;
-      const p = soft ? 0 : Math.min(1, 0.5 * hit + 0.75 * impact),
-        u = t * (soft ? 0.08 : 1),
+        h = c.canvas.height,
+        edge = w / h / 2;
+      const p = soft ? 0 : Math.min(1, 0.65 * hit + 0.74 * impact),
+        u = t * (soft ? 0.07 : 1),
         v = soft ? 0 : bass;
-      const tint = (i) => "rgb(" + (i % 2 ? a : b) + ")";
+      const A = "rgb(" + a + ")",
+        B = "rgb(" + b + ")",
+        white = "#f8ffff";
+      const gradient = (x, y, X, Y, ...colors) => {
+        const f = c.createLinearGradient(x, y, X, Y);
+        colors.forEach((col, i) => f.addColorStop(i / (colors.length - 1), col));
+        return f;
+      };
+      function glow(x, y, r, col, k) {
+        const f = c.createRadialGradient(x, y, 0, x, y, r);
+        f.addColorStop(0, col);
+        f.addColorStop(1, "transparent");
+        c.globalAlpha = k;
+        c.fillStyle = f;
+        c.fillRect(x - r, y - r, 2 * r, 2 * r);
+      }
+      function dot(x, y, r, col, k) {
+        c.globalAlpha = k;
+        c.fillStyle = col;
+        c.beginPath();
+        c.arc(x, y, r, 0, T);
+        c.fill();
+      }
+      function stroke(col, width, k) {
+        c.strokeStyle = col;
+        c.lineWidth = width;
+        c.globalAlpha = k;
+        c.stroke();
+      }
+      function face(col, k, ...coords) {
+        c.globalAlpha = k;
+        c.fillStyle = col;
+        c.beginPath();
+        for (let i = 0; i < coords.length; i += 2) c.lineTo(coords[i], coords[i + 1]);
+        c.closePath();
+        c.fill();
+      }
       c.save();
       try {
-        c.setTransform(1, 0, 0, 1, 0, 0);
-        c.clearRect(0, 0, w, h);
-        const fog = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.max(w, h) * 0.58);
-        fog.addColorStop(0, "#0a0618");
-        fog.addColorStop(0.64, "rgba(" + b + ",.32)");
-        fog.addColorStop(1, "rgba(" + a + ",.11)");
-        c.fillStyle = fog;
-        c.fillRect(0, 0, w, h);
-        c.translate(w / 2, h / 2);
-        c.scale(h, h);
-        c.rotate(0.11 * sin(u * 0.63));
+        c.setTransform(h, 0, 0, h, w / 2, h / 2);
+        c.globalCompositeOperation = "source-over";
+        c.globalAlpha = 1;
+        c.fillStyle = "#09071b";
+        c.fillRect(-edge, -0.5, 2 * edge, 1);
         c.globalCompositeOperation = "lighter";
-        const count = [25, 42, 18, 15, 33][mode];
-        for (let i = 0; i < count; i++) {
-          const q = i / count,
-            phase = T * q,
-            drift = (q + 0.18 * u) % 1;
+        c.lineJoin = "round";
+        if (mode === 0) {
+          // Ripple: a striped sun above a moving ocean and a broken reflection.
+          const y = 0.065 + 0.025 * sin(u),
+            r = 0.24 + 0.045 * p;
+          glow(0, y, 0.94, B, 0.48);
+          glow(0, y, 0.48, A, 0.39);
+          c.save();
           c.beginPath();
-          for (let j = 0; j <= 88; j++) {
-            let x,
-              y,
-              z = 1;
-            const s = j / 88,
-              d = T * s,
-              spin = u * 0.64 + phase;
-            if (mode === 0) {
-              const r =
-                0.11 + drift * 0.9 + 0.042 * sin(7 * d - u * 2 + phase) + v * 0.05 * sin(d * 15 + u);
-              x = r * cos(d);
-              y = r * sin(d) * 0.74;
-              z = 1 + 0.23 * cos(d * 3 + u);
-            } else if (mode === 1) {
-              const r = 0.21 + s * 0.87 + p * 0.08,
-                theta = spin + s * s * 1.5 + 0.3 * sin(u + phase);
-              x = r * cos(theta);
-              y = r * sin(theta);
-              z = 1 + sin(theta * 3 + u) * 0.16;
-            } else if (mode === 2) {
-              const theta = d * 1.5 + u + phase * 0.44;
-              x = (s - 0.5) * 2.7;
-              y = (i % 2 ? 1 : -1) * (0.21 + sin(theta) * 0.16 + q * 0.1 + v * 0.04);
-              z = 1 + 0.36 * cos(theta);
-            } else if (mode === 3) {
-              const theta = d + spin * 0.26,
-                r = ((0.17 + 0.88 * drift) * 0.866) / cos(((d + PI / 6) % (PI / 3)) - PI / 6);
-              x = r * cos(theta);
-              y = r * sin(theta);
-              z = 1 + 0.25 * sin(theta * 2 + u);
-            } else {
-              const theta = d + phase * 0.7;
-              x = 0.76 * cos(theta);
-              y = (0.22 + q * 0.23) * sin(2 * theta + sin(u) * 0.75);
-              z = 1 + 0.32 * sin(3 * theta + spin);
+          c.arc(0, y - 0.04, r, 0, T);
+          c.clip();
+          c.fillStyle = gradient(0, y - r - 0.04, 0, y, white, A, B);
+          c.globalAlpha = 0.86;
+          for (let i = 0; i < 25; i++)
+            c.fillRect(-r, y - 0.04 - r + i * 0.014, 2 * r, 0.014 - 0.00042 * i);
+          c.restore();
+          for (let i = 0; i < 63; i++) {
+            const z = ((i / 63 + u * 0.14) % 1) ** 2,
+              Y = y + 0.52 * z;
+            c.beginPath();
+            for (let j = 0; j <= 90; j++) {
+              const x = (j / 45 - 1) * edge;
+              const wave =
+                sin(10 * x - 3 * u + z * 9) + sin(21 * x + z * 13 + u) + 0.52 * cos(42 * x - u * 2);
+              c.lineTo(x, Y + wave * (0.003 + (0.018 + 0.024 * v) * z));
             }
-            const f = (1 + 0.12 * p) / z;
-            c.lineTo(x * f, y * f);
+            stroke(i % 4 ? A : B, 0.001 + z * 0.002, 0.13 + 0.5 * z);
+            const X = 0.21 * z * sin(i * 145 + u * 3),
+              L = (0.04 + 0.23 * z) * (0.65 + 0.34 * sin(53 * i + u));
+            c.globalAlpha = 0.52 * (1 - z);
+            c.fillStyle = i % 4 ? A : white;
+            c.fillRect(X - L / 2, Y, L, 0.001 + z * 0.004);
           }
-          c.strokeStyle = tint(i);
-          c.globalAlpha = (0.19 + 0.3 * p) * (mode === 3 || mode === 0 ? sin(PI * drift) : 1);
-          c.lineWidth = 0.0014 + 0.0014 * high;
-          c.stroke();
-          if (i % 3 === 0) {
-            c.globalAlpha *= 0.23;
-            c.lineWidth = 0.012;
-            c.stroke();
+          for (let i = 0; i < 90; i++) {
+            const z = (i * 0.618 + u * 0.22) % 1;
+            dot(sin(i * 34) * edge, y - 0.62 * z, 0.001 + 0.003 * (1 - z), white, (1 - z) * 0.68);
           }
-        }
-        for (let i = 1; i <= 115; i++) {
-          const r = 0.18 + ((i * 0.618 + u * 0.21) % 1) ** 2 * 0.98,
-            angle = i * 2.399 + u * 0.17 + mode * r;
-          c.fillStyle = i % 6 ? tint(i) : "#ffffff";
-          c.globalAlpha = 0.5 * r;
-          c.beginPath();
-          c.arc(cos(angle) * r, sin(angle) * r, (0.001 + high * 0.002) * r, 0, T);
-          c.fill();
+        } else if (mode === 1) {
+          // Iris: overlapping brushed metal blades with chasing radial tick marks.
+          c.scale(Math.max(1, edge / 0.85), 1);
+          c.rotate(0.27 * u);
+          const open = 0.194 + 0.054 * sin(u * 1.7) + 0.082 * p;
+          glow(0, 0, 0.91, A, 0.39);
+          for (let i = 0; i < 16; i++) {
+            c.rotate(T / 16);
+            const k = 0.16 * sin(u * 1.7) + 0.23 * p;
+            face(
+              gradient(0, open, 0.34, 0.72, i % 2 ? A : B, "#251d4b", "#020310"),
+              0.53,
+              0,
+              open,
+              0.31 + k,
+              0.47,
+              0.94,
+              1.1,
+              0.17,
+              1.18,
+              -0.1,
+              open + 0.018,
+            );
+            stroke(i % 2 ? white : A, 0.002, 0.66);
+            for (let j = 0; j < 8; j++) {
+              c.rotate(T / 128);
+              c.globalAlpha = 0.4 + 0.35 * cos(4 * u + i);
+              c.fillStyle = j ? A : white;
+              c.fillRect(0, 0.39, 0.004, j ? 0.019 : 0.069);
+            }
+            c.rotate(-T / 16);
+          }
+          for (let j = 0; j < 4; j++) {
+            c.beginPath();
+            c.arc(0, 0, open + j * 0.012, 0, T);
+            stroke(j ? A : white, j ? 0.002 : 0.005, 0.8 - j * 0.16);
+          }
+        } else if (mode === 2) {
+          // Braid: depth-sorted illuminated strands weave in front of each other.
+          glow(-edge * 0.62, 0.13, 0.68, B, 0.4);
+          glow(edge * 0.62, -0.13, 0.68, A, 0.4);
+          const beads = [];
+          for (let strand = 0; strand < 3; strand++)
+            for (let i = 0; i < 116; i++) {
+              const x = (i / 115 - 0.5) * 2.24 * edge,
+                angle = x * 6.2 + u * 2 + (strand * T) / 3,
+                z = cos(angle);
+              const y = 0.155 * sin(3.6 * x - u) + (0.19 + 0.062 * v) * sin(angle);
+              beads.push({ x, y, z, col: [A, B, white][strand], i });
+            }
+          c.globalCompositeOperation = "source-over";
+          for (const { x, y, z, col, i } of beads.sort((a, b) => a.z - b.z)) {
+            const r = (0.032 + 0.019 * z) * (1 + p * 0.42),
+              shine = Math.max(0, cos(i * 0.36 - u * 5)) ** 10;
+            dot(x, y, r, "#090822", 0.88);
+            dot(x, y, r * 0.94, col, 0.32 + 0.24 * z);
+            dot(x, y - r * 0.52, r * 0.28, col, 0.7);
+            dot(x, y - r * 0.56, r * 0.14, white, 0.28 + 0.7 * shine);
+          }
+        } else if (mode === 3) {
+          // Facet: a crystalline city seen rushing along an open central valley.
+          glow(0, 0, 0.72, B, 0.5);
+          c.rotate(0.15 * sin(u * 0.73));
+          for (let i = 0; i < 88; i++) {
+            const z = ((i / 88 + u * 0.25) % 1) ** 2;
+            for (const sign of [-1, 1]) {
+              const x = (0.14 + z * 1.34) * sign,
+                y = 0.04 * sin(u + x * 3);
+              const height = 0.05 + z * (0.68 + 0.38 * sin(i * 25 + sign) + 0.29 * v);
+              for (const side of [-1, 1]) {
+                const tip = y + side * (0.11 + 0.095 * cos(i * 11 + u) + 0.035 * p),
+                  base = tip + side * height,
+                  L = 0.012 + 0.095 * z;
+                face(i % 3 ? A : B, 0.16 + 0.28 * z, x, tip, x + L, base, x, base + L);
+                face(i % 2 ? B : A, 0.12 + 0.15 * z, x, tip, x - L, base, x, base + L);
+                stroke(white, 0.0008, 0.24 + z * 0.42);
+              }
+            }
+          }
+        } else {
+          // Magnet: charged particles riding arcs between two oppositely lit poles.
+          const x = edge * (0.66 + 0.064 * cos(u)),
+            y = 0.15 * sin(u * 1.4);
+          const spectrum = gradient(-x, 0, x, 0, A, "#bf7dff", B);
+          for (let i = 0; i < 28; i++) {
+            const s = i % 2 ? 1 : -1,
+              hump = s * (0.19 + i * 0.024 + 0.05 * sin(u + i * 0.6) + v * 0.1);
+            c.beginPath();
+            c.moveTo(-x, y);
+            c.bezierCurveTo(-x * 0.72, hump, x * 0.72, hump, x, -y);
+            stroke(spectrum, 0.0013, 0.22 + p * 0.25);
+            for (let j = 0; j < 6; j++) {
+              const f = (j / 6 + i * 0.31 + u * (0.23 + i * 0.006)) % 1,
+                q = 1 - f;
+              const X = x * (-q * q * q - 2.16 * q * q * f + 2.16 * q * f * f + f * f * f),
+                Y = y * (q * q * q - f * f * f) + 3 * q * f * hump;
+              dot(X, Y, 0.002 + 0.004 * f + p * 0.003, j % 3 ? spectrum : white, 0.82);
+            }
+          }
+          for (const s of [-1, 1]) {
+            const col = s === 1 ? B : A;
+            glow(x * s, -y * s, 0.34 + 0.08 * p, col, 0.88);
+            for (let j = 1; j <= 4; j++) {
+              c.beginPath();
+              c.arc(x * s, -y * s, 0.031 * j + 0.03 * p, u * j, u * j + 4.5);
+              stroke(col, 0.005, 0.78);
+            }
+            dot(x * s, -y * s, 0.036 + 0.021 * p, white, 0.96);
+          }
         }
       } finally {
         c.restore();
       }
       return true;
     }
+
     function typeMotion(node, word, scene, seconds) {
       const n = kinetic.indexOf(scene);
       if (
@@ -1609,17 +1725,35 @@ THE SOFTWARE.
           part.style.display = "inline-block";
           const x = (i - (chars.length - 1) / 2) / Math.max(1, chars.length - 1),
             side = i % 2 ? 1 : -1;
-          const start = [
-            "translateY(" + 0.24 * Math.sin(i * 1.6) + "em) rotate(" + side * 9 + "deg)",
-            "perspective(440px) rotateY(" + x * 125 + "deg) translateZ(34px)",
-            "translateY(" + side * 0.23 + "em) skewX(" + side * 17 + "deg)",
-            "perspective(530px) rotateX(" + side * 54 + "deg) rotateZ(" + x * 32 + "deg)",
-            "translateX(" + x * 0.64 + "em) scale(" + (0.72 + 0.42 * Math.cos(x * 5)) + ")",
+
+          const frames = [
+            [
+              "translateY(" + 0.3 * Math.sin(i * 1.6) + "em) scaleY(1.55)",
+              "translateY(" + -0.09 * Math.sin(i * 1.6) + "em) scaleY(.8)",
+            ],
+            [
+              "perspective(500px) rotateY(" + side * 74 + "deg) translateZ(40px)",
+              "perspective(500px) rotateY(" + -side * 18 + "deg)",
+            ],
+            [
+              "translate3d(" + x * 0.46 + "em," + side * 0.46 + "em,0) rotate(" + side * 21 + "deg)",
+              "translateY(" + -side * 0.09 + "em) rotate(" + -side * 4 + "deg)",
+            ],
+            [
+              "perspective(420px) rotateX(" + side * 70 + "deg) skewX(" + side * 29 + "deg)",
+              "scaleY(1.16) skewX(" + -side * 9 + "deg)",
+            ],
+            ["translateX(" + x * 1.6 + "em) scale(.5)", "translateX(" + -x * 0.23 + "em) scale(1.12)"],
           ][n];
-          part.animate([{ transform: start }, { transform: "none" }], {
-            duration: duration * (0.66 + (0.34 * (i + 1)) / chars.length),
-            easing: "cubic-bezier(.15,.8,.23,1.18)",
-          });
+          part.style.transformOrigin =
+            n === 3 ? (side === 1 ? "center top" : "center bottom") : "center";
+          part.animate(
+            [{ transform: frames[0] }, { transform: frames[1], offset: 0.56 }, { transform: "none" }],
+            {
+              duration: duration * (0.7 + 0.3 * (n === 4 ? Math.abs(x) * 2 : (i + 1) / chars.length)),
+              easing: "cubic-bezier(.16,.65,.26,1)",
+            },
+          );
           return part;
         }),
       );
@@ -2649,7 +2783,33 @@ THE SOFTWARE.
     const guide = document.createElement("div");
     guide.className = "guide";
     el.append(guide);
+    const dock = document.createElement("span");
+    dock.className = "look-dock";
+    look.before(dock);
+    const reset = document.createElement("button");
+    reset.type = "button";
+    reset.className = "auto-reset";
+    reset.title = "Return to Auto";
+    reset.setAttribute("aria-label", reset.title);
+    reset.innerHTML =
+      '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/></svg>';
+    dock.append(look, reset);
+    reset.onclick = (e) => {
+      e.stopPropagation();
+      if (view !== "Auto") cycle(-views.indexOf(view));
+      look.focus();
+    };
+    css.textContent += `
+#prism .look-dock{position:relative;display:inline-flex;align-items:center;flex:none}
+#prism .look-dock .look{padding-right:38px!important}
+#prism .look-dock .auto-reset{position:absolute;right:5px;top:50%;transform:translateY(-50%);display:grid;place-items:center;border:1px solid #ffffff33;background:rgba(var(--ice),.14);border-radius:50%;padding:0!important;height:25px;width:25px;min-width:0;color:rgb(var(--ice));transition:background .16s}
+#prism .look-dock .auto-reset:hover{background:rgba(var(--ice),.32)}
+#prism .auto-reset:disabled{opacity:.45;cursor:default}
+#prism .auto-reset:focus-visible{outline:2px solid white}
+`;
     function layout() {
+      reset.disabled = view === "Auto";
+
       look.textContent = "Look · " + view;
       look.title = "Cycle looks · right click for previous";
       sceneName = "";
@@ -3709,7 +3869,11 @@ THE SOFTWARE.
     );
     css.textContent +=
       "#prism .prism-count{display:none}#prism[data-theme=newyear] .prism-count{display:block;position:absolute;top:15%;left:50%;transform:translateX(-50%);font:600 clamp(11px,1.1vw,20px) Segoe UI,sans-serif;font-variant-numeric:tabular-nums;white-space:pre;letter-spacing:.045em;color:#ffe1a3;background:#100b20cb;border:1px solid #efbc6444;border-radius:30px;padding:.42em 1em;pointer-events:none;z-index:6}.prism-skin{cursor:pointer;accent-color:#81deff;width:14px;height:14px;margin:0 5px;flex:none}";
-    const signature = document.createElement("div");
+    const signature = document.createElement("a");
+    signature.href = "https://prism.macroworks.co.uk/";
+    signature.target = "_blank";
+    signature.rel = "noopener noreferrer";
+    signature.title = "Visit Prism";
     signature.className = "prism-brand";
     signature.innerHTML =
       "<span>prism.macroworks.co.uk</span>" +
@@ -3717,6 +3881,11 @@ THE SOFTWARE.
     el.append(signature);
     css.textContent +=
       '\n#prism .prism-brand{display:flex;align-items:center;gap:9px;position:absolute;bottom:2.1%;right:2%;font:600 clamp(10px,.76vw,14px) system-ui;letter-spacing:.03em;color:#ffffffcd;z-index:5;text-shadow:0 1px 6px #000;pointer-events:none;transition:opacity .25s}\n#prism .prism-brand svg{width:clamp(26px,2.4vw,48px);height:auto;filter:drop-shadow(0 2px 8px #08092288)}\n#prism.idle .prism-brand{opacity:0}\n@media(max-width:1550px),(max-height:830px){#prism .prism-brand{bottom:.5%;font-size:10px}#prism .prism-brand svg{width:22px}}\n#prism canvas.prism-blend:not(.light){pointer-events:none;opacity:0;mix-blend-mode:normal;transform:none!important;background:none;filter:none}\n#prism:not([data-theme=prism]) .prism-blend{display:none}\n#prism[data-theme=prism]{background:radial-gradient(ellipse at top left,rgba(var(--ice),.26),transparent 70%),radial-gradient(ellipse at bottom right,rgba(var(--ink),.38),transparent 70%),#0e0b21}\nhtml input.prism-skin{appearance:none!important;box-sizing:border-box;width:31px;height:17px;padding:2px;display:inline-flex;align-items:center;border-radius:20px;border:1px solid #ffffff45;background:#141928;cursor:pointer;transition:background .2s}\nhtml input.prism-skin:before{content:"";width:11px;height:11px;border-radius:50%;background:white;box-shadow:0 1px 3px #14102766;transition:transform .2s}\nhtml input.prism-skin:checked{background:linear-gradient(120deg,#35d4ec,#8063ff);box-shadow:0 0 10px #55baff5c}\nhtml input.prism-skin:checked:before{transform:translateX(14px)}\nhtml input.prism-skin:focus-visible{outline:2px solid #86dfff;outline-offset:2px}\n';
+    css.textContent += `
+#prism a.prism-brand{pointer-events:auto;text-decoration:none;cursor:pointer}
+#prism a.prism-brand:is(:hover,:focus-visible) span{text-decoration:underline;text-underline-offset:3px}
+#prism.idle a.prism-brand{pointer-events:none;visibility:hidden}
+`;
     selectTheme(theme);
     track();
     P.addEventListener("songchange", track);
