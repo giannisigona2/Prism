@@ -1,7 +1,7 @@
 <p align="center"><img src="../PrismFiles/assets/prism.svg" width="90" alt="Prism"></p>
 <h1 align="center">Prism</h1>
 <p align="center">Fullscreen Spotify visuals that move with the beat. Word-synced effects for Spicetify.</p>
-<p align="center"><a href="https://github.com/giannisigona2/Prism/releases/download/v16.23/Prism-16.23.zip"><strong>Download Prism 16.23 for Windows x64</strong></a></p>
+<p align="center"><a href="https://github.com/giannisigona2/Prism/releases/download/v16.24/Prism-16.24.zip"><strong>Download Prism 16.24 for Windows x64</strong></a></p>
 
 | Prism | Christmas | New Year’s Eve |
 | :---: | :---: | :---: |
@@ -13,7 +13,7 @@
 2. Extract the ZIP and run **Setup.bat**. Setup handles Spicetify and keeps existing Prism settings and lyrics.
 3. Open Spotify and click **Prism** in the playback bar. Click **↺** on **Look** to return to Auto.
 
-**New in 16.23** · Press **C** in fullscreen, then **Record MP4**. Saves portrait video to Videos/Prism (1080 × 1920, 240 fps output, repeated frames when capture is slower). Requires Windows 11 and FFmpeg (winget install Gyan.FFmpeg). Only record audio you have permission to share.
+**New in 16.24** · Press **C** in fullscreen → **Record MP4**. After Stop, keep Spotify open while Prism renders 1080 × 1920 at 240 fps to Videos/Prism. Export takes longer than playback. Requires Windows 11 and FFmpeg (winget install Gyan.FFmpeg). Only record audio you have permission to share.
 
 <details>
 <summary>Privacy, startup and removal</summary>

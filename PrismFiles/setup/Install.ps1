@@ -53,6 +53,11 @@ function Install-PrismFrontend {
     $js = Join-Path $target 'src\Prism.js'
     $worker = Join-Path $target 'src\Update.ps1'
     $paths = @($js,$extension,$live,$worker)
+    # The helper reloads on Spotify restart. Stage server-only changes alongside the UI.
+    if ((Get-FileHash -LiteralPath "$source\src\server.cjs").Hash -ne (Get-FileHash -LiteralPath "$target\src\server.cjs").Hash) {
+        Run-Checked "$target\runtime\node.exe" @('--check',"$source\src\server.cjs") | Out-Null
+        $paths += "$target\src\server.cjs"
+    }
     $native = (Get-FileHash -LiteralPath "$source\src\Pulse.cs").Hash -ne (Get-FileHash -LiteralPath "$target\src\Pulse.cs").Hash
     if ($native) { $paths += @("$target\src\Pulse.cs","$target\Prism.exe") }
     foreach ($path in $paths) {
@@ -67,7 +72,7 @@ function Install-PrismFrontend {
     foreach ($copy in $extension,$live) {
         if ((Get-FileHash -LiteralPath $copy).Hash -ne $old) { return $false }
     }
-    foreach ($file in 'src\formats.cjs','src\lookup.cjs','src\server.cjs','assets\prism.ico','assets\prism.svg','package.json','package-lock.json','NOTICE','LICENSE') {
+    foreach ($file in 'src\formats.cjs','src\lookup.cjs','assets\prism.ico','assets\prism.svg','package.json','package-lock.json','NOTICE','LICENSE') {
         if ((Get-FileHash -LiteralPath "$source\$file").Hash -ne (Get-FileHash -LiteralPath "$target\$file").Hash) { return $false }
     }
     Run-Checked "$target\runtime\node.exe" @('--check',"$source\src\Prism.js") | Out-Null

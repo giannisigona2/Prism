@@ -395,10 +395,10 @@
       }
       return list[lo - 1];
     }
-    function makeLight() {
-      const layer = document.createElement("canvas");
+    function makeLight(surface) {
+      const layer = surface || document.createElement("canvas");
       layer.className = "light";
-      el.insertBefore(layer, cv);
+      if (!surface) el.insertBefore(layer, cv);
       const gl = layer.getContext("webgl2", {
         antialias: false,
         alpha: false,
@@ -413,6 +413,7 @@
         layer.style.visibility = "hidden";
       });
       layer.addEventListener("webglcontextrestored", () => {
+        if (surface) return;
         layer.remove();
         try {
           paint = makeLight();
@@ -4523,7 +4524,14 @@ THE SOFTWARE.
       coverKick += (fx.punch - coverKick) * (1 - Math.exp(-dt / (fx.punch > coverKick ? 0.05 : 0.14)));
       cutTo(fx.scene, fx.impact, fx.punch, motionTime, bass, drop, beat?.duration ?? fx.period);
       if (sceneName === "orbit") cover.style.setProperty("--turn", (soft ? 0 : motionTime * 23) + "deg");
-      if (!soft || requested || active || lastDraw !== t || last !== a) {
+      if (
+        (recording?.start && !recording.saving && !recording.opt) ||
+        !soft ||
+        requested ||
+        active ||
+        lastDraw !== t ||
+        last !== a
+      ) {
         last = a;
         const motionDt = dt * motionSpeed;
         const background = sceneName;
@@ -4547,6 +4555,7 @@ THE SOFTWARE.
           opt.playing = playing || !soft;
           opt.drop = soft ? 0 : drop;
           opt.intense = background === "supernova";
+          if (recording?.start && !recording.saving) recording.opt = { ...opt, a: [...a], b: [...b] };
           if (theme === "prism" && now >= paintRetry) {
             try {
               paint(cw, ch, motionDt, bass, fx.punch, fx.impact, high, soft, background, a, b);
@@ -4702,11 +4711,11 @@ SOFTWARE.
     promo.innerHTML = `
       <div class="creator-top">
         <div class="creator-mark">PRISM</div>
-        <div class="creator-head"><div></div><em></em><span>A mod for your existing Spotify</span></div>
+        <div class="creator-head"><div></div><em></em></div>
       </div>
       <div class="creator-bottom">
         <div class="creator-github"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.766 11.328c-2.063-.25-3.516-1.734-3.516-3.656 0-.781.281-1.625.75-2.188-.203-.515-.172-1.609.063-2.062.625-.078 1.468.25 1.968.703.594-.187 1.219-.281 1.985-.281.765 0 1.39.094 1.953.265.484-.437 1.344-.765 1.969-.687.218.422.25 1.515.046 2.047.5.593.766 1.39.766 2.203 0 1.922-1.453 3.375-3.547 3.64.531.344.89 1.094.89 1.954v1.625c0 .468.391.734.86.547C13.781 14.359 16 11.53 16 8.03 16 3.61 12.406 0 7.984 0 3.563 0 0 3.61 0 8.031a7.88 7.88 0 0 0 5.172 7.422c.422.156.828-.125.828-.547v-1.25c-.219.094-.5.156-.75.156-1.031 0-1.64-.562-2.078-1.609-.172-.422-.36-.672-.719-.719-.187-.015-.25-.093-.25-.187 0-.188.313-.328.625-.328.453 0 .844.281 1.25.86.313.452.64.655 1.031.655s.641-.14 1-.5c.266-.265.47-.5.657-.656"/></svg>Free on GitHub</div>
-        <div class="creator-site">prism.macroworks.co.uk</div>
+        <div class="creator-site"><u>prism.macroworks.co.uk</u><span>A mod for your existing Spotify</span></div>
       </div>`;
     const creatorDefaults = {
       line: true,
@@ -4811,7 +4820,7 @@ SOFTWARE.
     recordButton.textContent = "Record MP4";
     recordInfo.className = "creator-status";
     recordInfo.setAttribute("role", "status");
-    recordInfo.textContent = "1080 × 1920 · 240 fps output · Spotify audio · Up to 3 min";
+    recordInfo.textContent = "1080 × 1920 · 240 fps offline render · Spotify audio · Up to 3 min";
     overlays.append(recordButton, recordInfo);
     let recording = null;
     function stopRecording() {
@@ -4825,9 +4834,14 @@ SOFTWARE.
     }
     recordButton.onclick = (event) => {
       if (!event.isTrusted) return;
+      if (recording?.saving) {
+        recording.error = "Export cancelled.";
+        recording.ws.close();
+        return;
+      }
       if (recording) return stopRecording();
       const ws = new WebSocket("ws://127.0.0.1:17866/record");
-      const r = (recording = { ws, frames: 0, start: 0, second: -1 });
+      const r = (recording = { ws, start: 0, second: -1 });
       recordButton.textContent = "Cancel";
       recordInfo.textContent = "Connecting to Prism…";
       const timeout = setTimeout(() => {
@@ -4845,6 +4859,23 @@ SOFTWARE.
         recordInfo.textContent = r.error || r.result || "Recorder disconnected. Start Spotify + Prism.";
       };
       ws.onmessage = ({ data }) => {
+        if (data.startsWith("ack:")) {
+          r.ack = Number(data.slice(4));
+          return;
+        }
+        if (data.startsWith("render:")) {
+          r.saving = true;
+          recordButton.textContent = "Cancel export";
+          recordButton.disabled = false;
+          recordInfo.textContent = "Rendering 240 fps · 0%";
+          exportPortrait(r, Number(data.slice(7))).catch((err) => {
+            if (r.error || recording !== r) return;
+            console.error("Prism export", err);
+            r.error = "Render failed.";
+            ws.close();
+          });
+          return;
+        }
         if (data !== "ready") {
           if (data === "Encoding MP4…") {
             r.saving = true;
@@ -4857,7 +4888,8 @@ SOFTWARE.
         r.start = performance.now();
         recordButton.dataset.live = "true";
         recordButton.textContent = "Stop & save";
-        r.pool = Array.from({ length: 3 }, () => new OffscreenCanvas(1080, 1920));
+        r.samples = [];
+        r.ack = r.sent = 0;
         r.style =
           css.textContent +
           " #prism.creator, #prism.creator .creator-frame{position:absolute!important;inset:0!important;transform:none!important;background:transparent!important} #prism *{animation:none!important;transition:none!important} #prism .mist{display:none!important}";
@@ -4872,19 +4904,11 @@ SOFTWARE.
     };
     // Serialize only Prism's own foreground. The preview scale, controls, desktop
     // and any other applications are outside the exported image.
-    async function capturePortrait() {
+    function capturePortrait() {
       const r = recording;
-      if (
-        !r?.start ||
-        r.saving ||
-        !r.pool.length ||
-        r.ws.readyState !== 1 ||
-        r.ws.bufferedAmount > 2000000
-      )
-        return;
+      if (!r?.opt || r.saving || r.ws.readyState !== 1) return;
       const time = performance.now() - r.start;
-      if (time - r.time < 4) return;
-      const canvas = r.pool.pop();
+      if (time - r.time < 15) return;
       r.time = time;
       try {
         const seconds = Math.floor(time / 1000);
@@ -4894,12 +4918,11 @@ SOFTWARE.
             Math.floor(seconds / 60) +
             ":" +
             String(seconds % 60).padStart(2, "0") +
-            " · Spotify audio" +
-            (seconds ? " · " + Math.round((r.frames * 1000) / time) + " fps captured" : "");
+            " · Recording Spotify audio";
         }
         if (r.art !== art) {
           r.art = art;
-          r.cover = "none";
+          const album = (r.album = { cover: "none" });
           if (art) {
             const image = new Image();
             image.crossOrigin = "anonymous";
@@ -4910,36 +4933,20 @@ SOFTWARE.
                 const tile = document.createElement("canvas");
                 tile.width = tile.height = 640;
                 tile.getContext("2d").drawImage(image, 0, 0, 640, 640);
-                r.cover = "url(" + tile.toDataURL("image/jpeg", 0.94) + ")";
+                album.cover = "url(" + tile.toDataURL("image/jpeg", 0.94) + ")";
               } catch {}
             };
           }
         }
-        const ctx = canvas.getContext("2d", { alpha: false });
-        ctx.fillStyle = "#08091a";
-        ctx.fillRect(0, 0, 1080, 1920);
         const wrapper = el.cloneNode(false),
           frame = portrait.cloneNode(false);
         wrapper.append(frame);
         for (const key of ["--ice", "--ink"])
           wrapper.style.setProperty(key, root.style.getPropertyValue(key));
-        wrapper.style.setProperty("--art", r.cover);
+        wrapper.style.setProperty("--art", "none");
         for (const layer of portrait.children) {
           if (layer.matches(".mist")) continue;
-          if (layer instanceof HTMLCanvasElement) {
-            const style = getComputedStyle(layer);
-            if (style.display === "none" || !Number(style.opacity) || !layer.width) continue;
-            ctx.save();
-            ctx.globalAlpha = Number(style.opacity);
-            ctx.globalCompositeOperation = style.mixBlendMode === "screen" ? "screen" : "source-over";
-            if (style.transform !== "none") {
-              ctx.translate(540, 960);
-              ctx.transform(...matrixValues(style.transform));
-              ctx.translate(-540, -960);
-            }
-            ctx.drawImage(layer, 0, 0, 1080, 1920);
-            ctx.restore();
-          } else {
+          if (!(layer instanceof HTMLCanvasElement)) {
             const copy = layer.cloneNode(true);
             frame.append(copy);
             for (const anim of layer.getAnimations({ subtree: true })) {
@@ -4959,28 +4966,151 @@ SOFTWARE.
             }
           }
         }
-        function matrixValues(transform) {
-          const { a, b, c, d, e, f } = new DOMMatrix(transform);
-          return [a, b, c, d, e, f];
-        }
+
         const svg = new XMLSerializer().serializeToString(wrapper) + "</div></foreignObject></svg>";
+        const style = getComputedStyle(cv),
+          light = q(".light");
+        r.samples.push({
+          time,
+          svg,
+          art: r.album || { cover: "none" },
+          opt: r.opt,
+          opacity: Number(style.opacity),
+          screen: style.mixBlendMode === "screen",
+          light: light ? Number(getComputedStyle(light).opacity) : 0,
+        });
+      } catch {
+        r.error = "Unable to sample the portrait.";
+        r.ws.close();
+      }
+    }
+    // Interpolate only CSS motion inside identical elements. Never blend lyric
+    // strings, timestamps, SVG artwork, or two different scenes together.
+    function motionPair(left, right) {
+      if (left === right || left.replace(/<[^>]+>/g, "") !== right.replace(/<[^>]+>/g, ""))
+        return () => left;
+      const number = /-?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/gi;
+      const split = (svg) =>
+        svg.split(/((?:transform|opacity|filter|--kick|--blast|--turn):\s*[^;"]+)/g);
+      const a = split(left),
+        b = split(right),
+        changes = [];
+      if (a.length !== b.length) return () => left;
+      for (let i = 0; i < a.length; i++) {
+        if (a[i] === b[i]) continue;
+        if (i % 2 === 0) continue;
+        if (a[i].replace(number, "#") !== b[i].replace(number, "#")) continue;
+        const start = a[i],
+          end = b[i].match(number)?.map(Number);
+        if (end) changes.push({ i, start, end });
+      }
+      return (mix) => {
+        for (const { i, start, end } of changes) {
+          let j = 0;
+          a[i] = start.replace(number, (n) =>
+            String(Math.round((+n + (end[j++] - n) * mix) * 1e6) / 1e6),
+          );
+        }
+        return a.join("");
+      };
+    }
+    async function exportPortrait(r, total) {
+      if (!r.samples.length || !Number.isInteger(total) || total < 1 || total > 43200) throw Error();
+      const W = 1080,
+        H = 1920,
+        scene = new OffscreenCanvas(W, H),
+        context = scene.getContext("2d"),
+        waves = makeWaves(scene),
+        field = makeArena(scene),
+        space = makeDepth(scene),
+        season = seasons(scene),
+        light = document.createElement("canvas");
+      let shader;
+      try {
+        shader = makeLight(light);
+      } catch {}
+      const buffers = Array.from({ length: 3 }, () => new OffscreenCanvas(W, H));
+      const jobs = [];
+      let cursor = 0,
+        previous = -1,
+        foreground,
+        change = -1;
+      const frozen = new OffscreenCanvas(W, H);
+      async function composite(canvas, svg) {
         const overlay = new Image();
         overlay.src = r.prefix + encodeURIComponent(svg);
         await overlay.decode();
-        ctx.drawImage(overlay, 0, 0);
-        const jpg = await canvas.convertToBlob({ type: "image/jpeg", quality: 0.93 });
-        if (!jpg) throw Error();
-        if (r.saving || r.ws.readyState !== 1 || time <= r.lastSent) return;
-        r.lastSent = time;
-        r.ws.send(new Blob([new Float64Array([time]), jpg]));
-        r.frames++;
-      } catch {
-        r.error = "Portrait rendering failed. Try reopening Prism.";
-        r.ws.close();
+        canvas.getContext("2d").drawImage(overlay, 0, 0);
+        return canvas.convertToBlob({ type: "image/jpeg", quality: 0.95 });
+      }
+      const send = async () => {
+        const jpg = await jobs.shift();
+        if (!jpg || r.ws.readyState !== 1) throw Error();
+        while (r.ws.bufferedAmount > 2000000 || r.sent - r.ack >= 8) {
+          await new Promise((done) => setTimeout(done, 8));
+          if (r.ws.readyState !== 1) throw Error();
+        }
+        r.ws.send(jpg);
+        r.sent++;
+        if (r.sent % 12 === 0 || r.sent === total)
+          recordInfo.textContent = "Rendering 240 fps · " + Math.floor((r.sent * 100) / total) + "%";
+      };
+      try {
+        for (let i = 0; i < total; i++) {
+          if (r.ws.readyState !== 1) throw Error();
+          const ms = (i * 1000) / 240;
+          while (cursor + 1 < r.samples.length && r.samples[cursor + 1].time <= ms) cursor++;
+          const x = r.samples[cursor],
+            y = r.samples[cursor + 1] || x;
+          const same =
+            x.opt.key === y.opt.key && x.opt.name === y.opt.name && x.opt.theme === y.opt.theme;
+          const mix = x === y || !same ? 0 : Math.max(0, (ms - x.time) / (y.time - x.time));
+          if (cursor !== previous) {
+            if (previous !== -1 && x.opt.name !== r.samples[previous].opt.name) {
+              frozen.getContext("2d").drawImage(scene, 0, 0);
+              change = ms;
+            }
+            previous = cursor;
+            foreground = motionPair(x.svg, same ? y.svg : x.svg);
+          }
+          const o = { ...x.opt, dt: 1 / 240 };
+          for (const key of ["bass", "hit", "high", "level", "impact", "drop"])
+            o[key] += (y.opt[key] - o[key]) * mix;
+          o.t +=
+            same && x !== y && Math.abs(y.opt.t - o.t) < 0.5
+              ? (y.opt.t - o.t) * mix
+              : (ms - x.time) / 1000;
+          const canvas = buffers[i % buffers.length],
+            ctx = canvas.getContext("2d", { alpha: false });
+          ctx.fillStyle = "#08091a";
+          ctx.fillRect(0, 0, W, H);
+          if (shader && o.theme === "prism" && x.light) {
+            shader(W, H, o.dt, o.bass, o.hit, o.impact, o.high, o.soft, o.name, o.a, o.b);
+            ctx.globalAlpha = x.light;
+            ctx.drawImage(light, 0, 0, W, H);
+          }
+          renderScene(context, waves, field, space, season, o);
+          ctx.globalAlpha = x.opacity;
+          ctx.globalCompositeOperation = x.screen ? "screen" : "source-over";
+          ctx.drawImage(scene, 0, 0);
+          if (change >= 0 && ms - change < 260) {
+            ctx.globalAlpha = x.opacity * (1 - (ms - change) / 260);
+            ctx.drawImage(frozen, 0, 0);
+          }
+          ctx.globalCompositeOperation = "source-over";
+          ctx.globalAlpha = 1;
+          const svg = foreground(mix).replace("--art: none;", () => "--art: " + x.art.cover + ";");
+          const job = composite(canvas, svg);
+          job.catch(() => {});
+          jobs.push(job);
+          if (jobs.length === buffers.length) await send();
+        }
+        while (jobs.length) await send();
       } finally {
-        r.pool.push(canvas);
+        light.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
       }
     }
+
     function refreshCreator(save = false) {
       const o = creatorOptions;
       for (const [key, field] of Object.entries(creatorFields)) {
@@ -5090,12 +5220,13 @@ SOFTWARE.
 #prism .creator-head{width:100%;line-height:1.02;letter-spacing:-.045em;font-weight:900;white-space:nowrap}
 #prism .creator-head div,#prism .creator-head em{display:block;letter-spacing:-.045em;padding:0 18px}
 #prism .creator-head em{color:var(--creator-accent);font-style:italic}
-#prism .creator-bottom{top:81%;gap:14px}
+#prism .creator-bottom{top:80.5%;gap:14px}
 #prism .creator-github{font-size:51px;font-weight:850;letter-spacing:-1.6px;line-height:1.1;display:flex;align-items:center;gap:18px}
 #prism .creator-github svg{width:61px;height:61px;fill:currentColor;filter:drop-shadow(0 3px 9px #0006)}
 
-#prism .creator-site{color:white;font:600 44px/1.2 Arial,sans-serif;letter-spacing:-.8px;text-shadow:0 2px 9px #000,0 2px 25px #0007}
-#prism .creator-head span{display:block;margin-top:26px;font:600 38px/1.1 Arial,sans-serif;letter-spacing:-.5px;color:#fffffff0}
+#prism .creator-site{color:var(--creator-accent);font:700 45px/1.2 Arial,sans-serif;letter-spacing:-.8px;text-shadow:0 2px 9px #000,0 2px 25px #0007}
+#prism .creator-site u{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:8px}
+#prism .creator-site span{display:block;margin-top:20px;font:600 32px/1.15 Arial,sans-serif;letter-spacing:-.4px;color:#fffffff0}
 #prism.creator .creator-tools .creator-record{background:#fafaff;color:#181925;border:0;font-size:14px;display:flex;justify-content:center;align-items:center;gap:9px;margin-top:12px}
 #prism.creator .creator-record:before{content:"";width:10px;height:10px;border-radius:50%;background:#ed2952}
 #prism.creator .creator-tools .creator-record[data-live]{background:#db1746;color:white}
@@ -5390,7 +5521,7 @@ SOFTWARE.
       "#prism .prism-offline:not([hidden]){position:absolute;z-index:10;top:1%;left:50%;transform:translateX(-50%);max-width:94%;width:max-content;text-align:center;background:#261c15f7;border:1px solid #ffbd6366;border-radius:16px;padding:4px 12px;font:600 clamp(10px,1vw,14px) system-ui;color:#ffdda5}";
     let disconnectedAt = Date.now();
     // created by prism.macroworks.co.uk
-    const releaseLabel = "Prism 16.23 · ",
+    const releaseLabel = "Prism 16.24 · ",
       releaseVersion = releaseLabel.split(" ")[1];
     // created by prism.macroworks.co.uk
     // Only a confirmed in-app update can arm this short-lived, single-use handoff.
