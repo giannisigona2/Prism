@@ -1,7 +1,7 @@
 <p align="center"><img src="../PrismFiles/assets/prism.svg" width="90" alt="Prism"></p>
 <h1 align="center">Prism</h1>
 <p align="center">Fullscreen Spotify visuals that move with the beat. Word-synced effects for Spicetify.</p>
-<p align="center"><a href="https://github.com/giannisigona2/Prism/releases/download/v16.4/Prism-16.4.zip"><strong>Download Prism 16.4 for Windows x64</strong></a></p>
+<p align="center"><a href="https://github.com/giannisigona2/Prism/releases/download/v16.5/Prism-16.5.zip"><strong>Download Prism 16.5 for Windows x64</strong></a></p>
 
 | Prism | Christmas | New Year’s Eve |
 | :---: | :---: | :---: |
@@ -13,14 +13,14 @@
 2. Extract the ZIP and run **Setup.bat**. Setup handles Spicetify and keeps existing Prism settings and lyrics.
 3. Open Spotify and click **Prism** in the playback bar. Click **↺** on **Look** to return to Auto.
 
-**New in 16.4** · **Surprise** adds heavy bass, filter cuts, kick rolls and echoes. Start at low volume.
+**New in 16.5** · **Surprise** now repeats the live Spotify mix, vocals included. Quit and reopen Spotify after updating.
 
 <details>
 <summary>Privacy, startup and removal</summary>
 
 Prism checks GitHub for updates when Spotify starts. Choose **Update** beside Prism or in fullscreen to install a verified release. Spotify may restart during an update.
 
-Prism reads system audio, including other apps, while Spotify runs. No microphone, audio uploads or recordings. Timing providers can receive track IDs, artist, title and duration.
+Prism reads system audio, including other apps, while Spotify runs. Surprise uses a separate one-second Spotify-only buffer in memory for repeats on supported Windows devices. Repeats play through the default Windows output. No microphone, audio uploads or saved recordings. Timing providers can receive track IDs, artist, title and duration.
 
 To disable automatic startup, remove **Prism Watcher** from `shell:startup` and sign out and back in. Use **Spotify + Prism** to start manually.
 

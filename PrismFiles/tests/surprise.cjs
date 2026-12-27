@@ -14,13 +14,14 @@ const make = new Function(
   "localStorage",
   "wake",
   "el",
+  "socket",
   source.slice(
     source.indexOf("function makeSurprise("),
     source.indexOf("const surprise = makeSurprise()"),
   ) + "return makeSurprise()",
 );
 const flush = () => new Promise((resolve) => setImmediate(resolve));
-function rig(active = false) {
+function rig(active = false, socket, Player) {
   const original = [-0.7, 2, 0, 1, 2.5, -1],
     gains = original.slice(),
     store = new Map(),
@@ -49,9 +50,10 @@ function rig(active = false) {
   function boot() {
     let button;
     const dj = make(
-      { Platform: { EqualizerAPI: api } },
+      { Platform: { EqualizerAPI: api }, Player },
       {
         createElement: () => ({
+          dataset: {},
           setAttribute(k, v) {
             this[k] = v;
           },
@@ -72,6 +74,7 @@ function rig(active = false) {
       },
       () => {},
       { hidden: false },
+      socket,
     );
     return {
       dj,
@@ -182,4 +185,54 @@ test("Reference curve, subdivision cuts and drop reset on track change", async (
   assert.deepEqual(r.gains, heavy);
   await r.click();
   assert.deepEqual(r.gains, r.original);
+});
+
+test("Real mix commands require an audible Spotify track and a live helper", async () => {
+  const messages = [];
+  let muted = false;
+  const socket = { readyState: 1, send: (m) => messages.push(m) };
+  const r = rig(false, socket, { getVolume: () => 0.67, getMute: () => muted });
+  await r.click();
+  async function beat(i, id = "spotify:track:123", playing = true) {
+    r.dj.tick(
+      id,
+      0.5 * i,
+      500 * i,
+      playing,
+      true,
+      i,
+      { start: 0.5 * i, duration: 0.5 },
+      0.75,
+      0.2,
+      0.5,
+      0,
+      0.5,
+    );
+    await flush();
+  }
+  await beat(0);
+  assert.deepEqual(messages, []);
+  socket.prismDub = true;
+  await beat(1);
+  assert.deepEqual(messages, ["a67"]);
+  r.dj.statusDub("live");
+  assert.match(r.button.title, /Song FX live/);
+  for (let i = 2; i <= 15; i++) await beat(i);
+  assert.deepEqual(
+    messages.filter((x) => /^[er]/.test(x)),
+    ["e500", "r500"],
+  );
+  muted = true;
+  await beat(16);
+  assert.equal(messages.at(-1), "x");
+  muted = false;
+  await beat(17);
+  await beat(18, "spotify:track:other");
+  assert.deepEqual(messages.slice(-2), ["x", "a67"]);
+  await beat(19, "spotify:track:other", false);
+  assert.equal(messages.at(-1), "x");
+  const n = messages.length;
+  await beat(20, "spotify:episode:123");
+  assert.equal(messages.length, n);
+  await r.click();
 });

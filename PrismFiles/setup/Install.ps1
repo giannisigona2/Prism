@@ -53,6 +53,8 @@ function Install-PrismFrontend {
     $js = Join-Path $target 'src\Prism.js'
     $worker = Join-Path $target 'src\Update.ps1'
     $paths = @($js,$extension,$live,$worker)
+    $native = (Get-FileHash -LiteralPath "$source\src\Pulse.cs").Hash -ne (Get-FileHash -LiteralPath "$target\src\Pulse.cs").Hash
+    if ($native) { $paths += @("$target\src\Pulse.cs","$target\Prism.exe") }
     foreach ($path in $paths) {
         if (!(Test-Path -LiteralPath $path -PathType Leaf)) { return $false }
         $item = Get-Item -LiteralPath $path -Force
@@ -65,7 +67,7 @@ function Install-PrismFrontend {
     foreach ($copy in $extension,$live) {
         if ((Get-FileHash -LiteralPath $copy).Hash -ne $old) { return $false }
     }
-    foreach ($file in 'src\Pulse.cs','src\formats.cjs','src\lookup.cjs','src\server.cjs','assets\prism.ico','assets\prism.svg','package.json','package-lock.json','NOTICE','LICENSE') {
+    foreach ($file in 'src\formats.cjs','src\lookup.cjs','src\server.cjs','assets\prism.ico','assets\prism.svg','package.json','package-lock.json','NOTICE','LICENSE') {
         if ((Get-FileHash -LiteralPath "$source\$file").Hash -ne (Get-FileHash -LiteralPath "$target\$file").Hash) { return $false }
     }
     Run-Checked "$target\runtime\node.exe" @('--check',"$source\src\Prism.js") | Out-Null
@@ -75,12 +77,23 @@ function Install-PrismFrontend {
     $committed = $false
     try {
         foreach ($path in $paths) {
+            if ($path -eq "$target\Prism.exe") {
+                $compiler = Join-Path $env:windir 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+                Run-Checked $compiler @('/nologo','/target:winexe','/optimize+',"/win32icon:$source\assets\prism.ico","/out:$path.$id.new","$source\src\Pulse.cs") | Out-Null
+                continue
+            }
             $from = Join-Path "$source\src" ([IO.Path]::GetFileName($path))
             [IO.File]::Copy($from,"$path.$id.new")
             if ((Get-FileHash -LiteralPath "$path.$id.new").Hash -ne (Get-FileHash -LiteralPath $from).Hash) { throw 'Staging failed' }
         }
         foreach ($path in $paths) {
-            [IO.File]::Replace("$path.$id.new",$path,"$path.$id.bak")
+            if ($path -eq "$target\Prism.exe") {
+                # Last commit. An active watcher can keep its mapped file until
+                # exit and starts the new binary next time Spotify opens.
+                [IO.File]::Move($path,"$path.$id.bak")
+                try { [IO.File]::Move("$path.$id.new",$path) }
+                catch { [IO.File]::Move("$path.$id.bak",$path); throw }
+            } else { [IO.File]::Replace("$path.$id.new",$path,"$path.$id.bak") }
             $count++
         }
         $committed = $true

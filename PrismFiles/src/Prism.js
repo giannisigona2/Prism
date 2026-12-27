@@ -898,6 +898,14 @@
           if (ws !== socket || typeof e.data !== "string" || e.data.length > 400) return;
           try {
             const v = JSON.parse(e.data);
+            if (v.dub === "supported") {
+              ws.prismDub = true;
+              return;
+            }
+            if (v.dub) {
+              surprise.statusDub(v.dub);
+              return;
+            }
             if (
               ["bass", "hit", "level", "drop", "high"].every(
                 (k) => Number.isFinite(v[k]) && v[k] >= 0 && v[k] <= 1,
@@ -3369,13 +3377,76 @@ THE SOFTWARE.
         lastDrop = -Infinity,
         lastHit = 0,
         lastVolume = -1;
+      // Send only bounded tempo cues to the local, Spotify-only delay.
+      // Old helpers ignore the capability handshake and continue metering.
+      let currentLabel = "",
+        dubVolume = 0,
+        dubSocket = null,
+        dubStatus = "",
+        nextPing = 0;
+      function clearDub() {
+        try {
+          if (dubSocket?.readyState === 1) dubSocket.send("x");
+        } catch {}
+        dubSocket = null;
+        dubStatus = "";
+        if (button.dataset) delete button.dataset.dub;
+        if (on) state(currentLabel);
+        nextPing = 0;
+      }
+      function driveDub(now) {
+        const player = S.Player;
+        if (!player || typeof socket === "undefined") return;
+        let audible = false,
+          volume = 0;
+        try {
+          volume = Math.round(100 * player.getVolume());
+          audible =
+            volume > 0 && volume <= 100 && !player.getMute?.() && player.data?.is_local !== false;
+        } catch {}
+        if (!audible || !socket?.prismDub || socket.readyState !== 1) {
+          if (dubSocket) clearDub();
+          return;
+        }
+        if (dubSocket !== socket || volume < dubVolume - 12) {
+          clearDub();
+          dubSocket = socket;
+        }
+        if (now >= nextPing) {
+          try {
+            dubVolume = volume;
+            socket.send("a" + volume);
+            nextPing = now + 400;
+          } catch {
+            clearDub();
+          }
+        }
+      }
+      function cueDub(kind, step) {
+        if (!dubSocket || dubStatus !== "live") return;
+        try {
+          dubSocket.send(kind + Math.round(Math.min(900, Math.max(280, step * 1000))));
+        } catch {
+          clearDub();
+        }
+      }
+      function statusDub(value) {
+        if (!on || !dubSocket || !["starting", "silent", "live", "off"].includes(value)) return;
+        dubStatus = value;
+        button.dataset.dub = value;
+        state(currentLabel);
+        if (value === "off")
+          S.showNotification?.("Spotify audio unavailable · Surprise is using EQ and percussion only");
+      }
       function disconnectFX() {
+        clearDub();
         const old = audio;
         audio = bus = noise = generation = null;
         lastVolume = -1;
         if (old) void old.close().catch(() => {});
       }
       function clearFX() {
+        clearDub();
         if (!audio) return;
         if (generation) generation.disconnect();
         generation = audio.createGain();
@@ -3477,12 +3548,14 @@ THE SOFTWARE.
         gate = [-3, -5, -6, -10, -10, -12];
       const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       function state(label) {
+        currentLabel = label;
         button.setAttribute("aria-pressed", String(on));
-        button.title = label;
+        button.title =
+          label + (on ? (dubStatus === "live" ? " · Song FX live" : " · EQ + percussion") : "");
         button.setAttribute("aria-label", "Surprise · " + label);
       }
       const offLabel =
-        "Heavy bass, rolls + echoes · start at low volume · temporarily changes Spotify EQ";
+        "Heavy bass + Spotify repeats on default Windows output · start low · temporarily changes EQ";
       state(offLabel);
       function warn(message) {
         state(message);
@@ -3686,6 +3759,8 @@ THE SOFTWARE.
           serial = seq;
           lastMove = -Infinity;
         }
+        if (id.startsWith("spotify:track:")) driveDub(now);
+        else if (dubSocket) clearDub();
         volumeFX();
         const elapsed = Math.min(0.1, Math.max(0, t - previous));
         previous = t;
@@ -3722,8 +3797,14 @@ THE SOFTWARE.
         if (age < period * 1.12 && level > 0.06) {
           if (edge) {
             if (phase === 14 || phase === 30) accent("lift", period);
-            if (phase === 15 || phase === 31) accent("roll", period);
-            if (phase === 6 || phase === 22) accent("echo", period);
+            if (phase === 15 || phase === 31) {
+              if (dubStatus === "live") cueDub("r", period);
+              else accent("roll", period);
+            }
+            if (phase === 6 || phase === 22) {
+              if (dubStatus === "live") cueDub("e", period);
+              else accent("echo", period);
+            }
           }
           if (phase === 15 || phase === 31) {
             // Two bass cuts timed from playback position. Never seek or alter volume.
@@ -3741,6 +3822,7 @@ THE SOFTWARE.
       }
       return {
         tick,
+        statusDub,
         close() {
           if (on || pending) void stop();
         },
@@ -4605,7 +4687,7 @@ THE SOFTWARE.
           item.action.disabled =
             !canInstall && !(item === settings && ["current", "offline"].includes(state));
           item.label.textContent =
-            (item === settings && !version ? "Prism 16.4 · " : "") +
+            (item === settings && !version ? "Prism 16.5 · " : "") +
             labels[state] +
             (canInstall && item !== bar ? " " + version : "");
         }
