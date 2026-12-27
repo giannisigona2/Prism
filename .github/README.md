@@ -1,6 +1,6 @@
 <p align="center"><img src="../PrismFiles/assets/prism.svg" width="90" alt="Prism"></p>
 <h1 align="center">Prism</h1>
-<p align="center">Fullscreen Spotify visuals that move with the beat. Word-synced lyrics when available.</p>
+<p align="center">Fullscreen Spotify visuals that move with the beat. Word-synced effects for Spicetify.</p>
 <p align="center"><a href="https://github.com/giannisigona2/Prism/releases/download/v15.4/Prism-15.4.zip"><strong>Download Prism 15.4 for Windows x64</strong></a></p>
 
 | Prism | Christmas | New Year’s Eve |
@@ -13,7 +13,7 @@
 2. Extract the ZIP and run **Setup.bat**. Setup handles Spicetify and keeps existing Prism settings and lyrics.
 3. Open Spotify and click **Prism** in the playback bar. Choose **Look → Auto** for beat-driven switching.
 
-**New in 15.4** · Five new text effects, smoother transitions and a timing fix for *Girls Like*.
+**New in 15.4** · Five new text effects, smoother transitions and timing fixes.
 
 <details>
 <summary>Privacy, startup and removal</summary>
