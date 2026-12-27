@@ -432,6 +432,7 @@ class Dub : IDisposable {
     }
 
     internal class Delay {
+        static readonly double[] rollGain={.39,.44,.36,.21},echoGain={.31,.17,.085};
         readonly short[] ring=new short[Rate*2];
         int cursor,available;
         public void Push(short[] block,int frames) {
@@ -443,23 +444,30 @@ class Dub : IDisposable {
         }
         public short[] Render(bool roll,int beat) {
             // Loop a sixteenth for the fill or throw the preceding half-beat
-            // into three progressively darker dotted-eighth taps.
+            // into three fading dotted-eighth taps, at the original sample rate.
             int step=(int)Math.Round(Rate*beat*(roll?.25:.75)/1000);
             int n=roll?step:step*2/3, repeats=roll?4:3;
             if(available<n)return null;
             int first=roll?0:step-n;
             short[] wet=new short[(first+step*(repeats-1)+n)*2];
             int start=(cursor+ring.Length-2*n)%ring.Length;
-            for(int tap=0;tap<repeats;tap++) {
-                double amp=roll?.48+.075*tap:.42*Math.Pow(.56,tap);
-                double alpha=roll?.78:.58-.12*tap;
-                for(int ch=0;ch<2;ch++){
-                    double filtered=0;
-                    for(int i=0;i<n;i++) {
-                        double fade=Math.Min(1,Math.Min(i,n-1-i)/160.0);
-                        filtered+=alpha*(ring[(start+2*i+ch)%ring.Length]-filtered);
-                        wet[2*(first+tap*step+i)+ch]=(short)(filtered*amp*fade);
-                    }
+            // Preserve the dry track. Reduce only the repeated low end and
+            // wide backing instruments so the original bass carries the beat.
+            double lowL=0,lowR=0;
+            double k=1-Math.Exp(-2*Math.PI*185/Rate);
+            for(int i=0;i<n;i++) {
+                int at=(start+i*2)%ring.Length;
+                double l=ring[at],r=ring[at+1];
+                lowL+=k*(l-lowL);lowR+=k*(r-lowR);
+                l-=.83*lowL;r-=.83*lowR;
+                double center=(l+r)*.5,side=(l-r)*.24;
+                double edge=Math.Min(1,Math.Min(i,n-1-i)/240.0);
+                double fade=.5-.5*Math.Cos(Math.PI*edge);
+                for(int tap=0;tap<repeats;tap++){
+                    double gain=fade*(roll?rollGain[tap]:echoGain[tap]);
+                    int dest=2*(first+tap*step+i);
+                    wet[dest]=(short)((center+side)*gain);
+                    wet[dest+1]=(short)((center-side)*gain);
                 }
             }
             return wet;

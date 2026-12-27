@@ -3355,28 +3355,14 @@ THE SOFTWARE.
         session,
         on = false,
         pending = false,
-        writing = null,
         revision = 0;
       let trackId,
         previous = -1,
-        lastMove = -Infinity,
         lastBeat = -Infinity,
         count = 0,
-        slow = 0,
-        peak = 0,
         serial,
-        dropEnd = 0;
-      // created by prism.macroworks.co.uk
-      // Short original percussion and filtered air only. No capture of the
-      // track, mic or system mix and no signal feedback into the delay.
-      let audio,
-        bus,
-        noise,
-        generation,
         period = 0.5,
-        lastDrop = -Infinity,
-        lastHit = 0,
-        lastVolume = -1;
+        lastHit = 0;
       // Send only bounded tempo cues to the local, Spotify-only delay.
       // Old helpers ignore the capability handshake and continue metering.
       let currentLabel = "",
@@ -3436,122 +3422,21 @@ THE SOFTWARE.
         button.dataset.dub = value;
         state(currentLabel);
         if (value === "off")
-          S.showNotification?.("Spotify audio unavailable · Surprise is using EQ and percussion only");
+          S.showNotification?.("Spotify audio unavailable · Surprise is using your bass profile only");
       }
-      function disconnectFX() {
-        clearDub();
-        const old = audio;
-        audio = bus = noise = generation = null;
-        lastVolume = -1;
-        if (old) void old.close().catch(() => {});
+      // Preserve a custom bass-forward curve, including its exact mids and highs.
+      // Otherwise use the six-band reference once for the entire session.
+      const heavy = [9.6, 9.6, 9.6, -6.7, -1.9, -9.5];
+      function isBassProfile([sub, bass, body, mid, presence, air]) {
+        const low = (sub + bass) / 2;
+        return low >= 4 && Math.min(sub, bass) >= 2 && low - (mid + presence + air) / 3 >= 3;
       }
-      function clearFX() {
-        clearDub();
-        if (!audio) return;
-        if (generation) generation.disconnect();
-        generation = audio.createGain();
-        generation.connect(bus);
-      }
-      function openFX() {
-        if (!window.AudioContext) return;
-        try {
-          audio = new window.AudioContext({ latencyHint: "interactive" });
-          bus = audio.createGain();
-          bus.gain.value = 0;
-          bus.connect(audio.destination);
-          clearFX();
-          noise = audio.createBuffer(1, Math.ceil(audio.sampleRate * 0.8), audio.sampleRate);
-          const data = noise.getChannelData(0);
-          for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-          void audio.resume().catch(() => {});
-        } catch {
-          disconnectFX();
-        }
-      }
-      function volumeFX() {
-        if (!audio) return;
-        let volume = 0;
-        try {
-          const player = S.Player,
-            v = player.getVolume();
-          if (
-            Number.isFinite(v) &&
-            !player.getMute?.() &&
-            !player.isMuted?.() &&
-            player.data?.is_local !== false
-          )
-            volume = Math.min(1, Math.max(0, v));
-        } catch {}
-        if (lastVolume !== volume) {
-          lastVolume = volume;
-          bus.gain.setTargetAtTime(0.22 * volume * volume, audio.currentTime, 0.006);
-        }
-      }
-      function accent(kind, step) {
-        if (!audio || audio.state !== "running" || lastVolume <= 0) return;
-        const when = audio.currentTime + 0.004;
-        const out = audio.createGain(),
-          parent = generation;
-        out.connect(parent);
-        const roll = kind === "roll",
-          sweep = kind === "lift",
-          echo = kind === "echo";
-        const length = sweep ? Math.min(0.76, step * 1.5) : roll ? step * 0.19 : step * 0.72;
-        const taps = echo ? [0.49, 0.27, 0.14] : roll ? [] : [0.21, 0.09];
-        let end = when;
-        for (let i = 0; i < taps.length; i++) {
-          const delay = audio.createDelay(3),
-            gain = audio.createGain();
-          delay.delayTime.value = step * (i + 1) * (echo ? 0.75 : 0.5);
-          gain.gain.value = taps[i];
-          out.connect(delay).connect(gain).connect(parent);
-        }
-        for (let i = 0; i < (roll ? 4 : 1); i++) {
-          const time = when + (i * step) / 4;
-          const env = audio.createGain(),
-            g = env.gain;
-          g.setValueAtTime(0, time);
-          g.linearRampToValueAtTime(
-            sweep ? 0.23 : roll ? 0.33 + 0.1 * i : echo ? 0.52 : 0.86,
-            time + (sweep ? length * 0.8 : 0.005),
-          );
-          g.exponentialRampToValueAtTime(0.0001, time + length);
-          env.connect(out);
-          let source;
-          if (sweep) {
-            source = audio.createBufferSource();
-            source.buffer = noise;
-            const filter = audio.createBiquadFilter();
-            filter.type = "bandpass";
-            filter.Q.value = 1.3;
-            filter.frequency.setValueAtTime(110, time);
-            filter.frequency.exponentialRampToValueAtTime(930, time + length);
-            source.connect(filter).connect(env);
-          } else {
-            source = audio.createOscillator();
-            source.frequency.setValueAtTime(roll ? 135 : echo ? 155 : 115, time);
-            source.frequency.exponentialRampToValueAtTime(
-              roll ? 61 : echo ? 64 : 45,
-              time + Math.min(0.08, length * 0.6),
-            );
-            source.connect(env);
-          }
-          source.start(time);
-          source.stop(time + length);
-          end = time + length;
-        }
-        setTimeout(() => out.disconnect(), Math.ceil((end - when + 2.5 * step + 0.1) * 1000));
-      }
-      const heavy = [9.6, 9.6, 9.6, -6.7, -1.9, -9.5],
-        slam = [11, 10, 9, -6, -3, -10],
-        pocket = [8, 7, 5, -4, -3, -8],
-        gate = [-3, -5, -6, -10, -10, -12];
       const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       function state(label) {
         currentLabel = label;
         button.setAttribute("aria-pressed", String(on));
         button.title =
-          label + (on ? (dubStatus === "live" ? " · Song FX live" : " · EQ + percussion") : "");
+          label + (on ? (dubStatus === "live" ? " · Song FX live" : " · Bass profile only") : "");
         button.setAttribute("aria-label", "Surprise · " + label);
       }
       const offLabel =
@@ -3605,19 +3490,23 @@ THE SOFTWARE.
       function persist() {
         localStorage.setItem(storage, JSON.stringify(session));
       }
-      async function write(target, restore = false) {
+      async function write(target) {
         if (session.device !== device()) throw Error("Playback device changed");
         const tasks = [];
         for (let i = 0; i < target.length; i++) {
-          if (!restore && session.last[i] === target[i]) continue;
+          if (Math.abs(session.last[i] - target[i]) < 0.00001) continue;
           tasks.push(Promise.resolve().then(() => api.setFilterGain(session.keys[i], target[i])));
         }
         const result = await Promise.allSettled(tasks);
         if (result.some((r) => r.status === "rejected")) throw Error("EQ write failed");
       }
-      async function restore(recover = false) {
+      async function restore() {
         const saved = session || JSON.parse(localStorage.getItem(storage) || "null");
         if (!saved) return;
+        if (saved.untouched) {
+          session = null;
+          return;
+        }
         const current = await read();
         if (saved.device !== current.device) {
           session = null;
@@ -3632,22 +3521,21 @@ THE SOFTWARE.
           current.keys.some((k, i) => k !== saved.keys[i])
         )
           throw Error("Invalid EQ backup");
-        // On an interrupted session leave independently edited bands untouched.
+        // Preserve independent edits made during playback, including after an interruption.
         const gains = saved.gains.map((g, i) =>
-          recover &&
           ![saved.last?.[i], saved.next?.[i]].some((v) => Math.abs(v - current.gains[i]) < 0.02)
             ? current.gains[i]
             : g,
         );
-        session = saved;
-        if (!saved.active && (!recover || gains.every((g, i) => g === saved.gains[i])))
+        session = { ...saved, last: current.gains };
+        if (!saved.active && gains.every((g, i) => g === saved.gains[i]))
           await api.setEnabledState(false);
-        await write(gains, true);
+        await write(gains);
         localStorage.removeItem(storage);
         session = null;
       }
       async function stop(error = false) {
-        disconnectFX();
+        clearDub();
         revision++;
         on = false;
         state(offLabel);
@@ -3655,8 +3543,7 @@ THE SOFTWARE.
         pending = true;
         button.disabled = true;
         try {
-          await writing?.catch(() => {});
-          await restore(!session);
+          await restore();
           if (error) warn("Surprise stopped · Spotify EQ unavailable");
         } catch {
           warn("Could not restore Spotify EQ · click Surprise to retry");
@@ -3670,21 +3557,28 @@ THE SOFTWARE.
         if (session || localStorage.getItem(storage)) return stop();
         pending = true;
         button.disabled = true;
-        openFX();
         const token = ++revision;
         try {
           const original = await read();
           if (token !== revision || el.hidden) return;
-          session = { ...original, last: original.gains.slice() };
-          persist();
-          if (!original.active) await api.setEnabledState(true);
+          const target = isBassProfile(original.gains) ? original.gains : heavy;
+          session = {
+            ...original,
+            last: original.gains.slice(),
+            next: target,
+            untouched: original.active && target === original.gains,
+          };
+          if (!session.untouched) {
+            persist();
+            if (target !== original.gains) await write(target);
+            if (!original.active && token === revision && !el.hidden) await api.setEnabledState(true);
+          }
           if (token !== revision || el.hidden) {
             await restore();
             return;
           }
           trackId = null;
           previous = -1;
-          lastMove = -Infinity;
           on = true;
           state("On · listening for the beat");
         } catch {
@@ -3697,7 +3591,7 @@ THE SOFTWARE.
             }
           warn("Surprise needs Spotify desktop EQ on this device");
         } finally {
-          if (!on) disconnectFX();
+          if (!on) clearDub();
           pending = false;
           button.disabled = false;
         }
@@ -3711,27 +3605,6 @@ THE SOFTWARE.
       window.addEventListener("pagehide", () => {
         if (on || pending) void stop();
       });
-      function apply(label, target, now) {
-        if (writing || now - lastMove < 82) return;
-        if (target.every((g, i) => session.last[i] === g)) return;
-        lastMove = now;
-        state("On · " + label);
-        writing = (async () => {
-          session.next = target;
-          persist();
-          await write(target);
-          session.last = target;
-        })();
-        writing.then(
-          () => {
-            writing = null;
-          },
-          () => {
-            writing = null;
-            if (on) void stop(true);
-          },
-        );
-      }
       function tick(id, t, now, playing, live, seq, beat, bass, high, hit, drop, level) {
         if (!on) return;
         if (session.device !== device()) {
@@ -3739,33 +3612,21 @@ THE SOFTWARE.
           return;
         }
         if (!playing || !id) {
-          if (previous >= 0) {
-            clearFX();
-            lastMove = -Infinity;
-          }
+          if (previous >= 0) clearDub();
           previous = -1;
-          apply("Paused", session.active ? session.gains : [0, 0, 0, 0, 0, 0], now);
           return;
         }
         if (trackId !== id || previous < 0 || t < previous - 0.12 || t > previous + 0.65) {
-          clearFX();
+          clearDub();
           trackId = id;
-          slow = level;
-          peak = 0;
-          previous = t;
           period = 0.5;
-          lastBeat = lastDrop = -Infinity;
-          lastHit = count = dropEnd = 0;
+          lastBeat = -Infinity;
+          count = lastHit = 0;
           serial = seq;
-          lastMove = -Infinity;
         }
         if (id.startsWith("spotify:track:")) driveDub(now);
         else if (dubSocket) clearDub();
-        volumeFX();
-        const elapsed = Math.min(0.1, Math.max(0, t - previous));
         previous = t;
-        slow += (level - slow) * (1 - Math.exp(-elapsed / 2.8));
-        peak = Math.max(peak * Math.exp(-elapsed / 0.33), bass);
         const edge = beat
           ? beat.start > lastBeat + 0.18
           : live &&
@@ -3782,43 +3643,12 @@ THE SOFTWARE.
           lastBeat = time;
           count++;
         }
-        const phase = (count - 1) % 32,
-          age = t - lastBeat;
-        const dropNow = drop > 0.42 || (edge && level > slow + 0.17 && bass > 0.62);
-        if (
-          t - lastDrop >= Math.max(1.9, period * 4) &&
-          (dropNow || (edge && count > 1 && (phase === 0 || phase === 16) && level > 0.1))
-        ) {
-          lastDrop = t;
-          dropEnd = t + period * 1.85;
-          accent("slam", period);
-        }
-        if (t < dropEnd) return apply("Drop", slam, now);
-        if (age < period * 1.12 && level > 0.06) {
-          if (edge) {
-            if (phase === 14 || phase === 30) accent("lift", period);
-            if (phase === 15 || phase === 31) {
-              if (dubStatus === "live") cueDub("r", period);
-              else accent("roll", period);
-            }
-            if (phase === 6 || phase === 22) {
-              if (dubStatus === "live") cueDub("e", period);
-              else accent("echo", period);
-            }
-          }
-          if (phase === 15 || phase === 31) {
-            // Two bass cuts timed from playback position. Never seek or alter volume.
-            const slice = Math.floor((age / period) * (period >= 0.42 ? 4 : 2));
-            return apply("Stutter", slice % 2 === 0 ? gate : heavy, now);
-          }
-          if (phase === 14 || phase === 30) return apply("Filtered build", [4, 3, 1, -7, -9, -12], now);
-          if (phase === 6 || phase === 22) return apply("Dub echo", [8, 7, 6, -6, -7, -11], now);
-          if (!edge && age < period) return;
-        }
-        if (level > 0.01 && (level < 0.13 || level < slow * 0.65))
-          return apply("Breakdown", pocket, now);
-        if (high > 0.58 && peak < 0.48) return apply("Low sweep", [9, 8, 7, -5, -5, -11], now);
-        apply("Bass drive", heavy, now);
+        // Let the song's own downbeat land. Only the delay return moves;
+        // no oscillator, playback-rate change or EQ automation.
+        if (!edge || level <= 0.06 || dubStatus !== "live" || drop > 0.42) return;
+        const phase = (count - 1) % 16;
+        if (phase === 6) cueDub("e", period);
+        if (phase === 15) cueDub("r", period);
       }
       return {
         tick,
@@ -4687,7 +4517,7 @@ THE SOFTWARE.
           item.action.disabled =
             !canInstall && !(item === settings && ["current", "offline"].includes(state));
           item.label.textContent =
-            (item === settings && !version ? "Prism 16.5 · " : "") +
+            (item === settings && !version ? "Prism 16.6 · " : "") +
             labels[state] +
             (canInstall && item !== bar ? " " + version : "");
         }

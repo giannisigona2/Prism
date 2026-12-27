@@ -91,7 +91,7 @@ function rig(active = false, socket, Player) {
   }
   return { api, boot, active: () => active, store, gains, original, writes, ...boot() };
 }
-test("Surprise is opt-in, filters on phrase boundaries and restores an initially disabled EQ", async () => {
+test("Surprise is opt-in, holds the reference profile and restores an initially disabled EQ", async () => {
   const r = rig();
   await r.pulse(0);
   assert.equal(r.writes.length, 0);
@@ -100,9 +100,9 @@ test("Surprise is opt-in, filters on phrase boundaries and restores an initially
   assert.equal(r.active(), true);
   assert.equal(r.button["aria-pressed"], "true");
   for (let i = 0; i < 15; i++) await r.pulse(i);
-  assert.equal(r.gains[5], -12);
+  assert.equal(r.gains[5], -9.5);
   await r.pulse(15, 0.8);
-  assert.equal(r.gains[0], 11);
+  assert.equal(r.gains[0], 9.6);
   await r.click();
   assert.deepEqual(r.gains, r.original);
   assert.equal(r.active(), false);
@@ -151,42 +151,30 @@ test("Switching playback devices stops writes and keeps the first device backup"
   assert.deepEqual(r.gains, r.original);
   assert.equal(r.store.size, 0);
 });
-test("Reference curve, subdivision cuts and drop reset on track change", async () => {
+test("Custom high bass stays untouched even on drops, pause, seek and exit", async () => {
+  const r = rig(true);
+  const custom = [10, 8.1, 6, -4.5, -2.4, -8];
+  r.gains.splice(0, 6, ...custom);
+  await r.click();
+  for (let i = 0; i < 64; i++) await r.pulse(i, i % 4 === 0 ? 0.95 : 0);
+  r.dj.tick("track", 32, 32000, false, true, 1, null, 0.9, 0.7, 0.6, 0.9, 0.7);
+  await r.pulse(0);
+  await r.click();
+  assert.deepEqual(r.gains, custom);
+  assert.deepEqual(r.writes, []);
+  assert.equal(r.store.size, 0);
+});
+test("Fallback stays fixed across drops and preserves later manual edits", async () => {
   const r = rig();
   await r.click();
-  await r.pulse(0);
-  const heavy = [9.6, 9.6, 9.6, -6.7, -1.9, -9.5];
-  assert.deepEqual(r.gains, heavy);
-  for (let i = 1; i <= 15; i++) await r.pulse(i);
-  const low = [r.gains[0]];
-  for (let i = 1; i < 4; i++) {
-    r.dj.tick(
-      "track",
-      7.5 + i / 8,
-      7500 + 125 * i,
-      true,
-      true,
-      15,
-      { start: 7.5 },
-      0.8,
-      0.4,
-      0.2,
-      0,
-      0.5,
-    );
-    await flush();
-    low.push(r.gains[0]);
-  }
-  assert.deepEqual(low, [-3, 9.6, -3, 9.6]);
-  await r.pulse(16);
-  assert.equal(r.gains[0], 11);
-  r.dj.tick("other", 0, 8010, true, true, 1, { start: 0 }, 0.8, 0.4, 0.2, 0, 0.5);
-  await flush();
-  assert.deepEqual(r.gains, heavy);
+  const n = r.writes.length;
+  for (let i = 0; i < 32; i++) await r.pulse(i, 0.9);
+  assert.equal(r.writes.length, n);
+  assert.deepEqual(r.gains, [9.6, 9.6, 9.6, -6.7, -1.9, -9.5]);
+  r.gains[2] = 7;
   await r.click();
-  assert.deepEqual(r.gains, r.original);
+  assert.equal(r.gains[2], 7);
 });
-
 test("Real mix commands require an audible Spotify track and a live helper", async () => {
   const messages = [];
   let muted = false;
