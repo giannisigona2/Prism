@@ -53,17 +53,6 @@ class Pulse {
         }catch{}
     }
 
-    static void CheckRelease() {
-        try {
-            string ps = System.IO.Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
-            var start = new ProcessStartInfo(ps, @"-NoProfile -STA -ExecutionPolicy Bypass -File src\Update.ps1");
-            start.WorkingDirectory=AppDomain.CurrentDomain.BaseDirectory;
-            start.UseShellExecute=false;
-            start.CreateNoWindow=true;
-            using (Process check = Process.Start(start)) {}
-        } catch (Exception) { /* Updates must not interrupt playback. */ }
-    }
-
     class Meter {
         double priorBass, priorMid, priorHigh, fluxMean, fluxDev, band;
         int serial;
@@ -273,7 +262,8 @@ class Pulse {
         test=args.Length==1 && args[0]=="--test";
         TcpListener server=new TcpListener(IPAddress.Loopback,17865);
         try { server.Start(); } catch(SocketException) { return; }
-        if(!test) { StartLibrary(); CheckRelease(); }new Thread(RunAudio){ IsBackground=true }.Start();
+        if(!test) StartLibrary();
+        new Thread(RunAudio){ IsBackground=true }.Start();
         Stopwatch clock=Stopwatch.StartNew();
         long check=-1000;
         bool seen=false;

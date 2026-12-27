@@ -3757,7 +3757,8 @@ THE SOFTWARE.
           document.activeElement !== themePicker &&
           panel.hidden &&
           !dragging &&
-          !q("footer").matches(":hover")
+          !q("footer").matches(":hover") &&
+          !q(".prism-full").matches(":hover,:focus-within")
         )
           el.classList.add("idle");
       }, 3300);
@@ -3835,6 +3836,113 @@ THE SOFTWARE.
     css.textContent +=
       "#prism .prism-offline:not([hidden]){position:absolute;z-index:10;top:1%;left:50%;transform:translateX(-50%);max-width:94%;width:max-content;text-align:center;background:#261c15f7;border:1px solid #ffbd6366;border-radius:16px;padding:4px 12px;font:600 clamp(10px,1vw,14px) system-ui;color:#ffdda5}";
     let disconnectedAt = Date.now();
+    // created by prism.macroworks.co.uk
+    // Share a single pending release between the playbar, fullscreen and settings.
+    const updatesUI = (() => {
+      const labels = {
+        idle: "Connect Prism",
+        checking: "Checking…",
+        current: "Up to date",
+        offline: "Check again",
+        ready: "Update",
+        starting: "Preparing…",
+        downloading: "Downloading…",
+        verifying: "Verifying…",
+        installing: "Installing…",
+        failed: "Retry",
+      };
+      let state = "idle",
+        version = "",
+        later = "";
+      const icon =
+        '<svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>';
+      function control(where) {
+        const wrap = document.createElement("span");
+        wrap.className = "prism-release " + where;
+        wrap.hidden = true;
+        const action = document.createElement("button");
+        action.type = "button";
+        action.className = "prism-upgrade";
+        action.innerHTML = icon + "<span></span>";
+        action.onclick = (e) => {
+          e.stopPropagation();
+          if (!e.isTrusted || action.disabled) return;
+          if (state === "ready" || state === "failed") {
+            later = "";
+            if (library10.update({ op: "update-install", version })) set({ state: "starting", version });
+            else set({ state: "idle" });
+          } else if (where === "prism-settings") library10.update({ op: "update-status", check: true });
+        };
+        wrap.append(action);
+        return { wrap, action, label: action.querySelector("span") };
+      }
+      const bar = control("prism-bar"),
+        full = control("prism-full"),
+        settings = control("prism-settings");
+      const hide = document.createElement("button");
+      hide.type = "button";
+      hide.className = "prism-later";
+      hide.title = "Remind me next time Spotify opens";
+      hide.setAttribute("aria-label", hide.title);
+      hide.innerHTML =
+        '<svg aria-hidden="true" width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 3l8 8M3 11l8-8"/></svg>';
+      hide.onclick = (e) => {
+        e.stopPropagation();
+        later = version;
+        paint();
+      };
+      full.wrap.append(hide);
+      full.wrap.addEventListener("focusin", wake);
+      q(".prefs").before(full.wrap);
+      panel.append(settings.wrap);
+      function set(message) {
+        if (!Object.hasOwn(labels, message.state)) return;
+        const was = state;
+        state = message.state;
+        version = /^\d+\.\d+(?:\.\d+)?$/.test(message.version || "") ? message.version : "";
+        paint();
+        if (!el.hidden && was !== state && ["ready", "failed"].includes(state)) wake();
+      }
+      function paint() {
+        const canInstall = !!version && (state === "ready" || state === "failed");
+        const busy = ["starting", "downloading", "verifying", "installing"].includes(state);
+        const visible = busy || (canInstall && later !== version);
+        const title = canInstall
+          ? (state === "failed" ? "Update failed. Retry" : "Update") +
+            " Prism " +
+            version +
+            ". Settings and lyrics stay saved. Spotify may restart."
+          : state === "idle"
+            ? "Start Spotify + Prism to check for updates"
+            : busy
+              ? "Prism " + version + " · " + labels[state]
+              : "Check GitHub for Prism updates";
+        for (const item of [bar, full, settings]) {
+          item.wrap.hidden = item !== settings && !visible;
+          item.wrap.classList.toggle("busy", busy || state === "checking");
+          item.wrap.classList.toggle("failed", state === "failed");
+          item.action.toggleAttribute("data-check", item === settings && !version);
+          item.action.title = title;
+          item.action.setAttribute("aria-label", title);
+          item.action.disabled =
+            !canInstall && !(item === settings && ["current", "offline"].includes(state));
+          item.label.textContent =
+            (item === settings && !version ? "Prism 15.8 · " : "") +
+            labels[state] +
+            (canInstall && item !== bar ? " " + version : "");
+        }
+        hide.hidden = busy;
+      }
+      paint();
+      return {
+        bar: bar.wrap,
+        installing: () => state === "installing",
+        set,
+        closed() {
+          if (state !== "installing") set({ state: "idle" });
+        },
+      };
+    })();
     const library10 = (() => {
       const ids = /^spotify:track:([A-Za-z0-9]{22})$/,
         status = new Map(),
@@ -3978,7 +4086,7 @@ THE SOFTWARE.
           disconnectedAt = 0;
         } else {
           if (!disconnectedAt) disconnectedAt = Date.now();
-          warning.hidden = Date.now() - disconnectedAt < 5500;
+          warning.hidden = updatesUI.installing() || Date.now() - disconnectedAt < 5500;
         }
       }, 500);
       function connect() {
@@ -3986,6 +4094,7 @@ THE SOFTWARE.
         reconnect = Date.now() + 3500;
         const sock = (ws = new WebSocket("ws://127.0.0.1:17864/library"));
         sock.onclose = () => {
+          if (ws === sock) updatesUI.closed();
           if (ws === sock && !disconnectedAt) disconnectedAt = Date.now();
         };
         sock.onopen = () => {
@@ -3994,6 +4103,7 @@ THE SOFTWARE.
           warning.hidden = true;
           lastNext = lastCurrent = "";
           prepared.clear();
+          send({ op: "update-status" });
           send({ op: "list" });
           poll();
         };
@@ -4002,6 +4112,10 @@ THE SOFTWARE.
           try {
             const d = JSON.parse(ev.data),
               e = prepared.get(d.id);
+            if (d.op === "update") {
+              updatesUI.set(d);
+              return;
+            }
             if (!d.op) {
               if (!e) status.set(d.id, d);
               return;
@@ -4234,6 +4348,7 @@ THE SOFTWARE.
       return {
         stage,
         syncCurrent,
+        update: send,
         original(k) {
           return prepared.get(idOf(k))?.rows;
         },
@@ -4290,6 +4405,48 @@ THE SOFTWARE.
 #prism a.prism-brand:is(:hover,:focus-visible) span{text-decoration:underline;text-underline-offset:3px}
 #prism.idle a.prism-brand{pointer-events:none;visibility:hidden}
 `;
+    css.textContent += `
+/* created by prism.macroworks.co.uk */
+html .prism-release{display:inline-flex;align-items:center;flex:none;gap:0;border-radius:30px;vertical-align:middle}
+html .prism-release[hidden],#prism .prism-later[hidden]{display:none!important}
+html .prism-release .prism-upgrade,#prism .prism-release .prism-upgrade{
+ display:inline-flex;align-items:center;justify-content:center;gap:7px;flex:none;width:auto;min-width:0;
+ height:31px;box-sizing:border-box;padding:0 12px;border-radius:30px;cursor:pointer;
+ border:1px solid #ffffff4d;background:linear-gradient(115deg,#95f3ff,#b8baff 72%,#d4b9ff);
+ font:700 12px/1 "Segoe UI",system-ui,sans-serif;letter-spacing:.01em;color:#10102a;
+ box-shadow:inset 0 1px 0 #ffffff50,0 3px 15px #6764ff36;transition:filter .17s,transform .17s;
+}
+html .prism-release svg{flex:none;pointer-events:none}
+html .prism-release .prism-upgrade:enabled:hover,#prism .prism-release .prism-upgrade:enabled:hover{filter:brightness(1.13);transform:translateY(-1px)}
+html .prism-release button:focus-visible,#prism .prism-release button:focus-visible{outline:2px solid white;outline-offset:3px}
+html .prism-release button:disabled,#prism .prism-release button:disabled{cursor:default}
+#prism header .prism-full{
+ padding:3px;gap:1px;border-radius:26px;border:1px solid rgba(var(--ice),.58);
+ background:linear-gradient(120deg,rgba(var(--ice),.16),rgba(var(--ink),.18)),#080b16db;
+ box-shadow:0 8px 28px #0004,inset 0 1px #ffffff12;backdrop-filter:blur(20px);
+}
+#prism:not(.developer) header .prism-full{margin-left:auto}
+#prism:not(.developer) .prism-full:not([hidden])+.prefs{margin-left:0}
+#prism header .prism-full .prism-upgrade{
+ height:34px;padding:0 13px;font-size:13px;
+ background:linear-gradient(120deg,color-mix(in srgb,rgb(var(--ice)) 47%,white),color-mix(in srgb,rgb(var(--ink)) 38%,white));
+ box-shadow:0 2px 12px rgba(var(--ice),.19);
+}
+#prism header button.prism-later{padding:0;width:29px;height:29px;border:none;background:transparent;display:grid;place-items:center;color:#ffffffad}
+#prism header button.prism-later:hover{color:white;background:#ffffff1c}
+#prism .prism-settings{display:flex;margin-top:16px}
+#prism .prism-settings .prism-upgrade{height:36px;width:100%;font-size:12px;padding:0 6px}
+#prism .prism-settings:not(.busy) .prism-upgrade:disabled,#prism .prism-settings .prism-upgrade[data-check]{color:#e1e6fa;background:#ffffff0a;border-color:#ffffff22;box-shadow:none}
+#prism .prism-settings .prism-upgrade[data-check] svg{display:none}
+#prism .prism-release.failed .prism-upgrade,html .prism-release.failed .prism-upgrade{background:linear-gradient(110deg,#ffdeba,#ffaeb8)}
+html .prism-release.busy .prism-upgrade svg{box-sizing:border-box;border:2px solid #13142f50;border-top-color:#11132e;border-radius:50%;animation:prism-install-spin .8s linear infinite}
+html .prism-release.busy .prism-upgrade path{visibility:hidden}
+@keyframes prism-install-spin{to{transform:rotate(360deg)}}
+#prism.idle header .prism-full{pointer-events:none}
+@media(max-width:1440px){html .prism-bar .prism-upgrade{padding:0;width:30px;height:30px}html .prism-bar .prism-upgrade span{display:none}}
+@media(max-width:720px){#prism header .prism-full .prism-upgrade{font-size:12px;padding:0 9px}#prism header .prism-full{padding:2px}}
+@media(prefers-reduced-motion:reduce){html .prism-release.busy .prism-upgrade svg{animation:none}}
+`;
     selectTheme(theme);
     track();
     P.addEventListener("songchange", track);
@@ -4318,6 +4475,7 @@ THE SOFTWARE.
     function mountSkin() {
       if (launch.element.isConnected && launch.element.nextElementSibling !== skin)
         launch.element.after(skin);
+      if (skin.isConnected && skin.nextElementSibling !== updatesUI.bar) skin.after(updatesUI.bar);
     }
     mountSkin();
     setInterval(mountSkin, 1500);

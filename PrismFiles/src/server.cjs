@@ -113,6 +113,125 @@ async function run(d, send) {
   if (best) show(best, true);
   else send({ id, token: d.token, op: "empty", errors, conflict });
 }
+// created by prism.macroworks.co.uk
+// Keep the release identity in the helper. The player can only accept the
+// version already offered to it. Arguments are never taken from a web message.
+function updateWorker(offer, progress) {
+  const { spawn } = require("node:child_process");
+  const { createInterface } = require("node:readline");
+  const ps = path.join(
+    process.env.SystemRoot,
+    "System32",
+    "WindowsPowerShell",
+    "v1.0",
+    "powershell.exe",
+  );
+  const args = [
+    "-NoProfile",
+    "-NonInteractive",
+    "-ExecutionPolicy",
+    "Bypass",
+    "-File",
+    path.join(__dirname, "Update.ps1"),
+  ];
+  if (offer)
+    args.push("-Mode", "Install", "-ExpectedVersion", offer.version, "-ExpectedHash", offer.hash);
+  else args.push("-Mode", "Check");
+  return new Promise((resolve, reject) => {
+    const worker = spawn(ps, args, {
+      windowsHide: true,
+      stdio: ["ignore", "pipe", "ignore"],
+      cwd: path.dirname(__dirname),
+    });
+    const lines = createInterface({ input: worker.stdout });
+    let reply = "";
+    lines.on("line", (line) => {
+      if (!offer) reply = line.trim();
+      else if (["downloading", "verifying", "installing"].includes(line)) progress(line);
+    });
+    worker.once("error", reject);
+    worker.once("close", (code) => {
+      if (offer && code === 23) return resolve("changed");
+      if (code !== 0) return reject(new Error("Updater failed"));
+      if (offer) return resolve(null);
+      try {
+        resolve(JSON.parse(reply));
+      } catch (err) {
+        reject(err);
+      }
+    });
+  });
+}
+function makeUpdater(worker, broadcast) {
+  let state = "idle",
+    offer = null,
+    lastCheck = -Infinity,
+    busy = false;
+  const snapshot = () => ({ op: "update", state, version: offer?.version || "" });
+  function report(next) {
+    state = next;
+    broadcast(snapshot());
+  }
+  async function check() {
+    busy = true;
+    offer = null;
+    lastCheck = Date.now();
+    report("checking");
+    try {
+      const packageInfo = await worker(null);
+      if (
+        packageInfo?.version &&
+        /^\d+\.\d+(?:\.\d+)?$/.test(packageInfo.version) &&
+        /^[a-f0-9]{64}$/.test(packageInfo.hash)
+      ) {
+        offer = { version: packageInfo.version, hash: packageInfo.hash };
+        report("ready");
+      } else report("current");
+    } catch {
+      report("offline");
+    } finally {
+      busy = false;
+    }
+  }
+  async function install() {
+    busy = true;
+    report("starting");
+    try {
+      if ((await worker(offer, report)) === "changed") return await check();
+      offer = null;
+      report("current");
+    } catch {
+      report("failed");
+    } finally {
+      busy = false;
+    }
+  }
+  return function handle(message, send) {
+    if (message.op === "update-status") {
+      if (
+        state === "idle" ||
+        (!busy &&
+          Date.now() - lastCheck > (state === "offline" ? 3000 : 15000) &&
+          message.check === true)
+      )
+        return check();
+    } else if (message.op === "update-install") {
+      if (
+        !busy &&
+        offer &&
+        message.version === offer.version &&
+        (state === "ready" || state === "failed")
+      )
+        return install();
+    } else return false;
+    send(snapshot());
+    return true;
+  };
+}
+const updates = makeUpdater(updateWorker, (message) => {
+  const payload = JSON.stringify(message);
+  for (const client of server.clients) if (client.readyState === 1) client.send(payload);
+});
 const server = new WebSocketServer({
   host: "127.0.0.1",
   port: 17864,
@@ -132,6 +251,7 @@ server.on("connection", (ws) => {
   ws.on("message", (raw) => {
     try {
       const d = JSON.parse(raw);
+      if (updates(d, send)) return;
       for (const p of [root, dir]) {
         if (!isDir(p)) fs.mkdirSync(p, { recursive: true });
         if (!isDir(p)) return;

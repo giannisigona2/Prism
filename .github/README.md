@@ -1,7 +1,7 @@
 <p align="center"><img src="../PrismFiles/assets/prism.svg" width="90" alt="Prism"></p>
 <h1 align="center">Prism</h1>
 <p align="center">Fullscreen Spotify visuals that move with the beat. Word-synced effects for Spicetify.</p>
-<p align="center"><a href="https://github.com/giannisigona2/Prism/releases/download/v15.7/Prism-15.7.zip"><strong>Download Prism 15.7 for Windows x64</strong></a></p>
+<p align="center"><a href="https://github.com/giannisigona2/Prism/releases/download/v15.8/Prism-15.8.zip"><strong>Download Prism 15.8 for Windows x64</strong></a></p>
 
 | Prism | Christmas | New Year’s Eve |
 | :---: | :---: | :---: |
@@ -13,12 +13,12 @@
 2. Extract the ZIP and run **Setup.bat**. Setup handles Spicetify and keeps existing Prism settings and lyrics.
 3. Open Spotify and click **Prism** in the playback bar. Click **↺** on **Look** to return to Auto.
 
-**New in 15.7** · Improved word timing, beat tracking, Aurora and one-click updates.
+**New in 15.8** · Update Prism from Spotify’s playback bar or fullscreen controls.
 
 <details>
 <summary>Privacy, startup and removal</summary>
 
-Prism checks GitHub for updates when Spotify starts. Choose **Update** to install a verified release or **Later** to skip it. Spotify may restart during an update.
+Prism checks GitHub for updates when Spotify starts. Choose **Update** beside Prism or in fullscreen to install a verified release. Spotify may restart during an update.
 
 Prism reads system audio, including other apps, while Spotify runs. No microphone, audio uploads or recordings. Timing providers can receive track IDs, artist, title and duration.
 

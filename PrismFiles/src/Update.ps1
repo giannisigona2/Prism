@@ -1,7 +1,12 @@
 # created by prism.macroworks.co.uk
+param(
+    [ValidateSet('Check','Install')][string]$Mode='Check',
+    [string]$ExpectedVersion,
+    [string]$ExpectedHash
+)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-$installed = '15.7'
+$installed = '15.8'
 $installRoot = Split-Path -Parent $PSScriptRoot
 function Get-PrismRelease($release, $current) {
     if ($release.draft -or $release.prerelease -or $release.tag_name -cnotmatch '^v(\d+\.\d+(?:\.\d+)?)$') { return }
@@ -29,60 +34,49 @@ function Expand-PrismUpdate($package,$zip,$dir) {
     } finally { $archive.Dispose() }
     [IO.Compression.ZipFile]::ExtractToDirectory($zip,$dir)
 }
-function Start-PrismCheck {
+# created by prism.macroworks.co.uk
+# Only the local helper invokes this worker. It never takes a URL or install path from Spotify.
+function Invoke-PrismUpdate {
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    $release = Invoke-RestMethod -Uri 'https://api.github.com/repos/giannisigona2/Prism/releases/latest' -TimeoutSec 12 -Headers @{'User-Agent'="Prism/$installed"}
+    $package = Get-PrismRelease $release $installed
+    if ($Mode -eq 'Check') {
+        if ($package) {
+            [Console]::WriteLine((@{ version=$package.Version; hash=$package.Hash } | ConvertTo-Json -Compress))
+        } else {
+            [Console]::WriteLine('{}')
+        }
+        return
+    }
+    if (!$package -or $package.Version -cne $ExpectedVersion -or $package.Hash -cne $ExpectedHash) {
+        # Let the helper show the replacement offer for a separate click.
+        exit 23
+    }
+    if (!(Get-Process Spotify -ErrorAction SilentlyContinue)) { throw 'Spotify closed.' }
+    $temp=Join-Path ([IO.Path]::GetTempPath()) ('Prism-'+[guid]::NewGuid().ToString('N'))
+    [void][IO.Directory]::CreateDirectory($temp)
+    $zip=Join-Path $temp 'download.zip'
+    $dir=Join-Path $temp 'release'
     try {
-        $release = Invoke-RestMethod -Uri 'https://api.github.com/repos/giannisigona2/Prism/releases/latest' -TimeoutSec 10 -Headers @{'User-Agent'="Prism/$installed"}
-        $package = Get-PrismRelease $release $installed
-    } catch { return }
-    if (!$package -or !(Get-Process Spotify -ErrorAction SilentlyContinue)) { return }
-    Add-Type -AssemblyName System.Windows.Forms
-    [Windows.Forms.Application]::EnableVisualStyles()
-    $form = New-Object Windows.Forms.Form
-    $form.Text = 'Prism update'
-    $form.Icon = New-Object Drawing.Icon (Join-Path $installRoot 'assets\prism.ico')
-    $form.FormBorderStyle='FixedDialog'
-    $form.MaximizeBox=$false
-    $form.MinimizeBox=$false
-    $form.StartPosition='CenterScreen'
-    $form.ClientSize=New-Object Drawing.Size(365,147)
-    $label=New-Object Windows.Forms.Label
-    $label.SetBounds(18,17,335,66)
-    $label.Text="Prism $($package.Version) is ready. Update now?`r`n`r`nSettings and lyrics stay saved. Spotify may restart."
-    $later=New-Object Windows.Forms.Button
-    $later.SetBounds(133,94,95,34)
-    $later.Text='Later'
-    $later.DialogResult='Cancel'
-    $form.CancelButton=$later
-    $update=New-Object Windows.Forms.Button
-    $update.SetBounds(237,94,109,34)
-    $update.Text='Update'
-    $update.Add_Click({
-        $update.Enabled=$later.Enabled=$false
-        $form.ControlBox=$false
-        $label.Text='Downloading and verifying Prism...'
-        $form.Refresh()
-        try {
-            $temp=Join-Path ([IO.Path]::GetTempPath()) ('Prism-'+[guid]::NewGuid().ToString('N'))
-            [void][IO.Directory]::CreateDirectory($temp)
-            $zip=Join-Path $temp 'download.zip'
-            $dir=Join-Path $temp 'release'
-            Invoke-WebRequest -UseBasicParsing -Uri $package.Url -OutFile $zip -TimeoutSec 60
-            Expand-PrismUpdate $package $zip $dir
-            Remove-Item -LiteralPath $zip
-            $label.Text='Updating Prism...'
-            $form.Refresh()
-            & "$dir\PrismFiles\setup\Install.ps1" -Destination $installRoot
-            if (![IO.Directory]::Exists($dir)) { [IO.Directory]::Delete($temp,$false) }
-        } catch { [Windows.Forms.MessageBox]::Show($_.Exception.Message,'Prism update failed') | Out-Null }
-        $form.Close()
-    })
-    $form.Controls.AddRange(@($label,$later,$update))
-    [void]$form.ShowDialog()
-    $form.Dispose()
+        [Console]::WriteLine('downloading')
+        Invoke-WebRequest -UseBasicParsing -Uri $package.Url -OutFile $zip -TimeoutSec 60
+        [Console]::WriteLine('verifying')
+        Expand-PrismUpdate $package $zip $dir
+        [Console]::WriteLine('installing')
+        # Setup replaces the library helper. Keep all subsequent output local to this process.
+        & "$dir\PrismFiles\setup\Install.ps1" -Destination $installRoot *> $null
+    } finally {
+        if ([IO.File]::Exists($zip)) { [IO.File]::Delete($zip) }
+        if (![IO.Directory]::Exists($dir)) { [IO.Directory]::Delete($temp,$false) }
+    }
 }
-$lock=New-Object Threading.Mutex($false,'Local\PrismUpdateWindow')
-try {
-    if ($lock.WaitOne(0)) { try { Start-PrismCheck } finally { $lock.ReleaseMutex() } }
-} finally { $lock.Dispose() }
+if ($Mode -eq 'Check') {
+    Invoke-PrismUpdate
+} else {
+    $lock=New-Object Threading.Mutex($false,'Local\PrismUpdateWindow')
+    try {
+        if (!$lock.WaitOne(0)) { throw 'An update is in progress.' }
+        try { Invoke-PrismUpdate } finally { $lock.ReleaseMutex() }
+    } finally { $lock.Dispose() }
+}
 # created by prism.macroworks.co.uk

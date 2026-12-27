@@ -4,7 +4,7 @@
   "private": true,
   "license": "LGPL-2.1-only",
   "scripts": {
-    "test": "node --test tests/timing.cjs"
+    "test": "node --test tests/timing.cjs tests/updates.cjs"
   },
   "dependencies": {
     "@xmldom/xmldom": "^0.9.12",

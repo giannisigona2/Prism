@@ -157,6 +157,7 @@ function Remove-PrismExtraction {
     [array]::Reverse($dirs)
     foreach ($dir in $dirs) { [IO.Directory]::Delete($dir,$false) }
 }
+$inAppUpdate = [bool]$Destination -and !$StageOnly
 if (!$Destination -and !$StageOnly) { $detected = Find-PrismInstall; $Destination = Choose-Folder }
 if (!$Destination) { exit 0 }
 if (![Environment]::Is64BitOperatingSystem) { throw 'Requires 64-bit Windows.' }
@@ -251,23 +252,24 @@ try {
     # created by prism.macroworks.co.uk
     # Use only Explorer's offered shortcut actions. Never edit the Taskband registry.
     $pinNote = ''
-    try {
-        $explorer = New-Object -ComObject Shell.Application
-        $folder = $explorer.NameSpace($desktop)
-        $entry = $folder.ParseName('Spotify + Prism.lnk')
-        $actions = @($entry.Verbs())
-        $pinned = $actions | Where-Object { $_.Name.Replace('&','').Trim() -eq 'Unpin from taskbar' }
-        if (!$pinned) {
-            $command = $actions | Where-Object { $_.Name.Replace('&','').Trim() -eq 'Pin to taskbar' } | Select-Object -First 1
-            if ($command) {
-                $command.DoIt()
-                Start-Sleep -Milliseconds 450
-                $pinned = $folder.ParseName('Spotify + Prism.lnk').Verbs() | Where-Object { $_.Name.Replace('&','').Trim() -eq 'Unpin from taskbar' }
+    if (!$inAppUpdate) {
+        try {
+            $explorer = New-Object -ComObject Shell.Application
+            $folder = $explorer.NameSpace($desktop)
+            $entry = $folder.ParseName('Spotify + Prism.lnk')
+            $actions = @($entry.Verbs())
+            $pinned = $actions | Where-Object { $_.Name.Replace('&','').Trim() -eq 'Unpin from taskbar' }
+            if (!$pinned) {
+                $command = $actions | Where-Object { $_.Name.Replace('&','').Trim() -eq 'Pin to taskbar' } | Select-Object -First 1
+                if ($command) {
+                    $command.DoIt()
+                    Start-Sleep -Milliseconds 450
+                    $pinned = $folder.ParseName('Spotify + Prism.lnk').Verbs() | Where-Object { $_.Name.Replace('&','').Trim() -eq 'Unpin from taskbar' }
+                }
             }
-        }
-        if (!$pinned) { $pinNote = ' To pin Prism, right-click Spotify + Prism on the desktop, then choose Show more options and Pin to taskbar.' }
-    } catch { $pinNote = ' To pin Prism, right-click Spotify + Prism on the desktop and choose Pin to taskbar.' }
-
+            if (!$pinned) { $pinNote = ' To pin Prism, right-click Spotify + Prism on the desktop, then choose Show more options and Pin to taskbar.' }
+        } catch { $pinNote = ' To pin Prism, right-click Spotify + Prism on the desktop and choose Pin to taskbar.' }
+    }
 
     $startup = [Environment]::GetFolderPath('Startup')
     $watch = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $startup 'Prism Watcher.lnk'))
@@ -276,7 +278,7 @@ try {
     $watch.WorkingDirectory = $target
     $watch.Save()
     Start-Process -FilePath "$target\Prism.exe" -ArgumentList '--watch' -WorkingDirectory $target -WindowStyle Hidden
-    [Windows.Forms.MessageBox]::Show('Open Spotify normally. Click Prism in the playback bar for fullscreen. The Spotify + Prism desktop shortcut is a backup.' + $pinNote,'Prism installed') | Out-Null
+    if (!$inAppUpdate) { [Windows.Forms.MessageBox]::Show('Open Spotify normally. Click Prism in the playback bar for fullscreen. The Spotify + Prism desktop shortcut is a backup.' + $pinNote,'Prism installed') | Out-Null }
 } catch {
     if ($updating -and !$applied -and $changed.Count) {
         Restore-PrismUpdate
@@ -297,6 +299,6 @@ if ($updating -and $applied) {
 }
 if (!$StageOnly) {
     try { Remove-PrismExtraction }
-    catch { [Windows.Forms.MessageBox]::Show('Prism is installed. Setup could not safely finish removing the extracted files. Your ZIP is unchanged.','Prism') | Out-Null }
+    catch { if (!$inAppUpdate) { [Windows.Forms.MessageBox]::Show('Prism is installed. Setup could not safely finish removing the extracted files. Your ZIP is unchanged.','Prism') | Out-Null } }
 }
 # created by prism.macroworks.co.uk
