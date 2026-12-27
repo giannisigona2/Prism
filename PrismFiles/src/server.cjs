@@ -251,7 +251,10 @@ const server = new WebSocketServer({
   verifyClient: ({ origin }) => origin === "https://xpui.app.spotify.com",
 });
 server.on("error", () => process.exit(1));
-process.stdin.on("end", () => process.exit(0));
+process.stdin.on("end", () => {
+  server.close();
+  stopRecorder();
+});
 process.stdin.resume();
 server.on("connection", (ws) => {
   const send = (d) => {
@@ -302,3 +305,219 @@ server.on("connection", (ws) => {
   });
 });
 // created by prism.macroworks.co.uk
+
+// created by prism.macroworks.co.uk
+// Creator sends only its portrait canvas. Never accept paths or encoder flags from clients.
+function enableRecording() {
+  const { spawn } = require("node:child_process");
+  const home = require("node:os").homedir(),
+    videos = path.join(home, "Videos", "Prism");
+  function encoder() {
+    const packages = path.join(
+      home,
+      "AppData",
+      "Local",
+      "Microsoft",
+      "WinGet",
+      "Packages",
+      "Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe",
+    );
+    const candidates = ["C:\\ffmpeg\\bin\\ffmpeg.exe", "C:\\Program Files\\ffmpeg\\bin\\ffmpeg.exe"];
+    if (fs.existsSync(packages))
+      for (const dir of fs.readdirSync(packages))
+        if (dir.startsWith("ffmpeg-")) candidates.push(path.join(packages, dir, "bin", "ffmpeg.exe"));
+    return candidates.find((p) => fs.existsSync(p));
+  }
+  let busy = false;
+  const recorder = new WebSocketServer({
+    host: "127.0.0.1",
+    port: 17866,
+    path: "/record",
+    maxPayload: 2097152,
+    perMessageDeflate: false,
+    verifyClient: ({ origin }) => origin === "https://xpui.app.spotify.com",
+  });
+  recorder.on("error", () => {});
+  recorder.on("connection", (socket) => {
+    let captureProcess,
+      folder,
+      timer,
+      start,
+      ff,
+      pcm,
+      closed = false,
+      saving = false,
+      signal = false,
+      bytes = 0,
+      last = -1,
+      count = 0,
+      list = "ffconcat version 1.0\n";
+    function finish(message) {
+      if (closed) return;
+      closed = true;
+      clearTimeout(timer);
+      if (captureProcess) {
+        busy = false;
+        captureProcess.kill();
+      }
+      if (pcm !== undefined) {
+        fs.closeSync(pcm);
+        pcm = undefined;
+      }
+      if (folder) fs.rm(folder, { recursive: true, force: true, maxRetries: 4 }, () => {});
+      if (socket.readyState === 1) {
+        socket.send(message);
+        socket.close();
+      }
+    }
+    function save() {
+      if (saving || closed) return;
+      saving = true;
+      clearTimeout(timer);
+      const length = (performance.now() - start) / 1000;
+      captureProcess.stdin.end();
+      if (!signal) return finish("No Spotify sound detected. Check playback or audio restrictions.");
+      if (count < 2) return finish("Too few frames. Try a longer clip.");
+      list +=
+        "duration " +
+        Math.max(0.001, length - last / 1000) +
+        "\nfile '" +
+        (count - 1) +
+        ".jpg'\noption framerate 1000\n";
+      fs.writeFileSync(path.join(folder, "frames.txt"), list);
+      if (socket.readyState === 1) socket.send("Encoding MP4…");
+      captureProcess.once("close", (code) => {
+        if (closed) return;
+        if (code !== 0) return finish("Spotify capture ended unexpectedly.");
+        fs.closeSync(pcm);
+        pcm = undefined;
+        const output = "Prism-" + new Date().toISOString().replace(/[:.]/g, "-") + ".mp4";
+        function encode(gpu) {
+          const proc = spawn(
+            ff,
+            [
+              "-nostdin",
+              "-n",
+              "-f",
+              "concat",
+              "-safe",
+              "0",
+              "-protocol_whitelist",
+              "file",
+              "-i",
+              "frames.txt",
+              "-f",
+              "s16le",
+              "-ar",
+              "44100",
+              "-ac",
+              "2",
+              "-i",
+              "sound.pcm",
+              "-t",
+              length.toFixed(4),
+              "-vf",
+              "fps=240,format=yuv420p",
+              "-af",
+              "apad",
+              ...(gpu
+                ? ["-c:v", "h264_nvenc", "-preset", "p3", "-cq", "18", "-b:v", "0"]
+                : ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "16"]),
+              "-c:a",
+              "aac",
+              "-b:a",
+              "256k",
+              "-movflags",
+              "+faststart",
+              gpu ? "gpu.mp4" : "cpu.mp4",
+            ],
+            { cwd: folder, windowsHide: true, stdio: "ignore" },
+          );
+          proc.on("error", () => finish("Could not start FFmpeg."));
+          proc.on("close", (result) => {
+            if (closed) return;
+            if (result && gpu) return encode(false);
+            if (result) return finish("MP4 export failed. Check free disk space.");
+            fs.rename(path.join(folder, gpu ? "gpu.mp4" : "cpu.mp4"), path.join(videos, output), (err) =>
+              finish(err ? "Could not save MP4." : "Saved in Videos / Prism · " + output),
+            );
+          });
+        }
+        encode(true);
+      });
+    }
+    socket.on("error", () => {});
+    socket.on("close", () => {
+      if (!saving) finish("");
+    });
+    socket.on("message", (data, binary) => {
+      if (saving || closed) return;
+      try {
+        if (!captureProcess) {
+          if (binary || String(data) !== "start" || busy) return finish("Recorder unavailable or busy.");
+          ff = encoder();
+          if (!ff) return finish("Install FFmpeg using winget install Gyan.FFmpeg");
+          fs.mkdirSync(videos, { recursive: true });
+          folder = fs.mkdtempSync(path.join(videos, ".capture-"));
+          pcm = fs.openSync(path.join(folder, "sound.pcm"), "wx");
+          captureProcess = spawn(path.join(__dirname, "..", "Prism.exe"), ["--record"], {
+            windowsHide: true,
+            stdio: ["pipe", "pipe", "ignore"],
+          });
+          busy = true;
+          timer = setTimeout(() => finish("Audio startup timed out."), 8000);
+          captureProcess.stdin.on("error", () => {});
+          captureProcess.on("error", () => finish("Could not launch Prism audio."));
+          captureProcess.on("close", () => {
+            if (!saving) finish("Spotify capture unavailable. Try Windows 11 and local playback.");
+          });
+          captureProcess.stdout.on("data", (buf) => {
+            if (closed) return;
+            try {
+              if (start === undefined) {
+                if (buf[0] !== 1) return finish("Audio startup failed.");
+                buf = buf.subarray(1);
+                start = performance.now();
+                clearTimeout(timer);
+                timer = setTimeout(() => {
+                  try {
+                    save();
+                  } catch {
+                    finish("Export failed.");
+                  }
+                }, 180000);
+                socket.send("ready");
+              }
+              if (!signal) signal = buf.some((v) => v !== 0);
+              fs.writeSync(pcm, buf);
+            } catch {
+              finish("Audio write failed. Check disk space.");
+            }
+          });
+          return;
+        }
+        if (start === undefined) return finish("Cancelled.");
+        if (!binary && String(data) === "stop") return save();
+        if (!binary || data.length < 12 || data.readUInt16BE(8) !== 0xffd8)
+          return finish("Invalid video frame.");
+        const time = count ? Math.round(data.readDoubleLE(0)) : 0;
+        if (!Number.isFinite(time) || time <= last || time > performance.now() - start + 100) return;
+        if (last >= 0) list += "duration " + (time - last) / 1000 + "\n";
+        last = time;
+        const file = count++ + ".jpg";
+        fs.writeFileSync(path.join(folder, file), data.subarray(8));
+        list += "file '" + file + "'\noption framerate 1000\n";
+        bytes += data.length;
+        if (bytes > 1.5e9 || count >= 43200) save();
+      } catch {
+        finish("Recording failed. Check your Videos folder.");
+      }
+    });
+  });
+  return () => {
+    recorder.close();
+    for (const conn of recorder.clients) conn.terminate();
+    for (const conn of server.clients) conn.terminate();
+  };
+}
+const stopRecorder = enableRecording();

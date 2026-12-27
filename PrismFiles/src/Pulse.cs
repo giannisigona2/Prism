@@ -253,6 +253,7 @@ class Pulse {
         }
     }
     static void Main(string[] args) {
+        if(args.Length==1 && args[0]=="--record") { try { new SongCapture().Record(); } catch { Environment.ExitCode=1; } return; }
         if (Array.IndexOf(args,"--watch")>=0) { Watch(); return; }
         if (Array.IndexOf(args,"--attach")>=0 && Process.GetProcessesByName("Spotify").Length==0) return;
         if(args.Length==0 && Process.GetProcessesByName("Spotify").Length==0) { try { Process.Start(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),@"Spotify\Spotify.exe")); } catch { return; } }
@@ -285,3 +286,73 @@ class Pulse {
     }
 }
 // created by prism.macroworks.co.uk
+// Dedicated Spotify process tree. Never fall back to the system meter.
+[ComImport, Guid("72A22D78-CDE4-431D-B8CC-843A71199B6D"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface Activation {
+    void GetActivateResult(out int result, [MarshalAs(UnmanagedType.IUnknown)] out object client);
+}
+[ComVisible(true), Guid("41D949AB-9862-444A-80F6-C261334DA5EB"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface Completion { void ActivateCompleted(Activation op); }
+
+[ComVisible(true), ClassInterface(ClassInterfaceType.None)]
+public class SongCapture : Completion, Agile {
+    [StructLayout(LayoutKind.Sequential)]
+    struct Blob { public long type; public int size; public IntPtr data; }
+    [DllImport("Mmdevapi.dll", CharSet=CharSet.Unicode, ExactSpelling=true)]
+    static extern int ActivateAudioInterfaceAsync(string path, ref Guid id, ref Blob parameters, Completion handler, out Activation op);
+    ManualResetEvent ready = new ManualResetEvent(false);
+    Audio audio;
+    volatile bool stopped;
+    public void ActivateCompleted(Activation op) {
+        try {
+            int hr; object client;
+            op.GetActivateResult(out hr, out client);
+            if(hr==0) audio=(Audio)client;
+        } catch {} finally { ready.Set(); }
+    }
+    public void Record() {
+        int pid=0, session=Process.GetCurrentProcess().SessionId;
+        foreach(var app in Process.GetProcessesByName("Spotify")) using(app) {
+            try { if(app.SessionId==session && app.MainWindowHandle!=IntPtr.Zero) { pid=app.Id; break; } } catch {}
+        }
+        if(pid==0) return;
+        Guid id=typeof(Audio).GUID;
+        var blob=new Blob { type=65, size=12, data=Marshal.AllocHGlobal(18) };
+        try {
+            Marshal.Copy(new int[]{1,pid,0},0,blob.data,3);
+            Activation operation;
+            Marshal.ThrowExceptionForHR(ActivateAudioInterfaceAsync(@"VAD\Process_Loopback",ref id,ref blob,this,out operation));
+            if(!ready.WaitOne(5000) || audio==null) return;
+            GC.KeepAlive(operation);
+            Marshal.Copy(new short[]{1,2,0,0,0,0,4,16,0},0,blob.data,9);
+            Marshal.WriteInt32(blob.data,4,44100);
+            Marshal.WriteInt32(blob.data,8,176400);
+            audio.Initialize(0,unchecked((int)0x80020000),0,0,blob.data,IntPtr.Zero);
+        } finally { Marshal.FreeHGlobal(blob.data); }
+        Capture capture; id=typeof(Capture).GUID;
+        audio.GetService(ref id,out capture);
+        var output=Console.OpenStandardOutput();
+        new Thread(()=>{try{Console.OpenStandardInput().ReadByte();}catch{} stopped=true;}) {IsBackground=true}.Start();
+        var buffer=new byte[176400];
+        audio.Start();
+        var clock=Stopwatch.StartNew();
+        try {
+            output.WriteByte(1); output.Flush();
+            while(!stopped && clock.Elapsed.TotalSeconds<185) {
+                int count; capture.GetNextPacketSize(out count);
+                if(count==0) { Thread.Sleep(3); continue; }
+                IntPtr data; int frames, flags;
+                capture.GetBuffer(out data,out frames,out flags,IntPtr.Zero,IntPtr.Zero);
+                int size=frames*4;
+                try {
+                    if((flags&2)!=0) Array.Clear(buffer,0,size);
+                    else Marshal.Copy(data,buffer,0,size);
+                } finally { capture.ReleaseBuffer(frames); }
+                output.Write(buffer,0,size);
+            }
+        } finally { audio.Stop(); }
+    }
+}
+
+[ComVisible(true), Guid("94EA2B94-E9CC-49E0-C0FF-EE64CA8F5B90"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface Agile {}

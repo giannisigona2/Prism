@@ -4566,6 +4566,7 @@ THE SOFTWARE.
         }
       }
       if (resting && now - pausedAt > 1500) {
+        if (recording) capturePortrait();
         active = false;
         return;
       }
@@ -4592,6 +4593,7 @@ THE SOFTWARE.
       settleCues(displayTime);
       showWords(displayTime, fx.punch, fx.impact, w, h, fx.flight);
       if (playing && theme === "prism") wordWake(now, fx.impact, fx.punch);
+      if (recording) capturePortrait();
       active = playing;
     }
     const icons = {
@@ -4700,7 +4702,7 @@ SOFTWARE.
     promo.innerHTML = `
       <div class="creator-top">
         <div class="creator-mark">PRISM</div>
-        <div class="creator-head"><div></div><em></em></div>
+        <div class="creator-head"><div></div><em></em><span>A mod for your existing Spotify</span></div>
       </div>
       <div class="creator-bottom">
         <div class="creator-github"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.766 11.328c-2.063-.25-3.516-1.734-3.516-3.656 0-.781.281-1.625.75-2.188-.203-.515-.172-1.609.063-2.062.625-.078 1.468.25 1.968.703.594-.187 1.219-.281 1.985-.281.765 0 1.39.094 1.953.265.484-.437 1.344-.765 1.969-.687.218.422.25 1.515.046 2.047.5.593.766 1.39.766 2.203 0 1.922-1.453 3.375-3.547 3.64.531.344.89 1.094.89 1.954v1.625c0 .468.391.734.86.547C13.781 14.359 16 11.53 16 8.03 16 3.61 12.406 0 7.984 0 3.563 0 0 3.61 0 8.031a7.88 7.88 0 0 0 5.172 7.422c.422.156.828-.125.828-.547v-1.25c-.219.094-.5.156-.75.156-1.031 0-1.64-.562-2.078-1.609-.172-.422-.36-.672-.719-.719-.187-.015-.25-.093-.25-.187 0-.188.313-.328.625-.328.453 0 .844.281 1.25.86.313.452.64.655 1.031.655s.641-.14 1-.5c.266-.265.47-.5.657-.656"/></svg>Free on GitHub</div>
@@ -4802,6 +4804,183 @@ SOFTWARE.
       refreshCreator(true);
     };
     overlays.append(resetCreator);
+    // created by prism.macroworks.co.uk
+    const recordButton = document.createElement("button"),
+      recordInfo = document.createElement("div");
+    recordButton.className = "creator-record";
+    recordButton.textContent = "Record MP4";
+    recordInfo.className = "creator-status";
+    recordInfo.setAttribute("role", "status");
+    recordInfo.textContent = "1080 × 1920 · 240 fps output · Spotify audio · Up to 3 min";
+    overlays.append(recordButton, recordInfo);
+    let recording = null;
+    function stopRecording() {
+      const r = recording;
+      if (!r || r.saving) return;
+      r.saving = true;
+      recordButton.disabled = true;
+      recordButton.textContent = "Finishing…";
+      if (r.start && r.ws.readyState === 1) r.ws.send("stop");
+      else r.ws.close();
+    }
+    recordButton.onclick = (event) => {
+      if (!event.isTrusted) return;
+      if (recording) return stopRecording();
+      const ws = new WebSocket("ws://127.0.0.1:17866/record");
+      const r = (recording = { ws, frames: 0, start: 0, second: -1 });
+      recordButton.textContent = "Cancel";
+      recordInfo.textContent = "Connecting to Prism…";
+      const timeout = setTimeout(() => {
+        if (!r.start) ws.close();
+      }, 10000);
+      ws.onopen = () => ws.send("start");
+      ws.onerror = () => {};
+      ws.onclose = () => {
+        clearTimeout(timeout);
+        if (recording !== r) return;
+        recording = null;
+        recordButton.disabled = false;
+        recordButton.textContent = "Record MP4";
+        delete recordButton.dataset.live;
+        recordInfo.textContent = r.error || r.result || "Recorder disconnected. Start Spotify + Prism.";
+      };
+      ws.onmessage = ({ data }) => {
+        if (data !== "ready") {
+          if (data === "Encoding MP4…") {
+            r.saving = true;
+            recordButton.disabled = true;
+            recordButton.textContent = data;
+          } else r.result = data;
+          recordInfo.textContent = data;
+          return;
+        }
+        r.start = performance.now();
+        recordButton.dataset.live = "true";
+        recordButton.textContent = "Stop & save";
+        r.pool = Array.from({ length: 3 }, () => new OffscreenCanvas(1080, 1920));
+        r.style =
+          css.textContent +
+          " #prism.creator, #prism.creator .creator-frame{position:absolute!important;inset:0!important;transform:none!important;background:transparent!important} #prism *{animation:none!important;transition:none!important} #prism .mist{display:none!important}";
+        r.prefix =
+          "data:image/svg+xml;charset=utf-8," +
+          encodeURIComponent(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920"><foreignObject width="1080" height="1920"><div xmlns="http://www.w3.org/1999/xhtml"><style><![CDATA[' +
+              r.style +
+              "]]></style>",
+          );
+      };
+    };
+    // Serialize only Prism's own foreground. The preview scale, controls, desktop
+    // and any other applications are outside the exported image.
+    async function capturePortrait() {
+      const r = recording;
+      if (
+        !r?.start ||
+        r.saving ||
+        !r.pool.length ||
+        r.ws.readyState !== 1 ||
+        r.ws.bufferedAmount > 2000000
+      )
+        return;
+      const time = performance.now() - r.start;
+      if (time - r.time < 4) return;
+      const canvas = r.pool.pop();
+      r.time = time;
+      try {
+        const seconds = Math.floor(time / 1000);
+        if (seconds !== r.second) {
+          r.second = seconds;
+          recordInfo.textContent =
+            Math.floor(seconds / 60) +
+            ":" +
+            String(seconds % 60).padStart(2, "0") +
+            " · Spotify audio" +
+            (seconds ? " · " + Math.round((r.frames * 1000) / time) + " fps captured" : "");
+        }
+        if (r.art !== art) {
+          r.art = art;
+          r.cover = "none";
+          if (art) {
+            const image = new Image();
+            image.crossOrigin = "anonymous";
+            image.src = q("img").src;
+            image.onload = () => {
+              if (recording !== r || image.src !== q("img").src) return;
+              try {
+                const tile = document.createElement("canvas");
+                tile.width = tile.height = 640;
+                tile.getContext("2d").drawImage(image, 0, 0, 640, 640);
+                r.cover = "url(" + tile.toDataURL("image/jpeg", 0.94) + ")";
+              } catch {}
+            };
+          }
+        }
+        const ctx = canvas.getContext("2d", { alpha: false });
+        ctx.fillStyle = "#08091a";
+        ctx.fillRect(0, 0, 1080, 1920);
+        const wrapper = el.cloneNode(false),
+          frame = portrait.cloneNode(false);
+        wrapper.append(frame);
+        for (const key of ["--ice", "--ink"])
+          wrapper.style.setProperty(key, root.style.getPropertyValue(key));
+        wrapper.style.setProperty("--art", r.cover);
+        for (const layer of portrait.children) {
+          if (layer.matches(".mist")) continue;
+          if (layer instanceof HTMLCanvasElement) {
+            const style = getComputedStyle(layer);
+            if (style.display === "none" || !Number(style.opacity) || !layer.width) continue;
+            ctx.save();
+            ctx.globalAlpha = Number(style.opacity);
+            ctx.globalCompositeOperation = style.mixBlendMode === "screen" ? "screen" : "source-over";
+            if (style.transform !== "none") {
+              ctx.translate(540, 960);
+              ctx.transform(...matrixValues(style.transform));
+              ctx.translate(-540, -960);
+            }
+            ctx.drawImage(layer, 0, 0, 1080, 1920);
+            ctx.restore();
+          } else {
+            const copy = layer.cloneNode(true);
+            frame.append(copy);
+            for (const anim of layer.getAnimations({ subtree: true })) {
+              const node = anim.effect?.target;
+              if (!node || !node.isConnected) continue;
+              const indices = [];
+              let current = node;
+              while (current && current !== layer) {
+                indices.push(Array.prototype.indexOf.call(current.parentNode.children, current));
+                current = current.parentNode;
+              }
+              if (!current) continue;
+              const clone = indices.reverse().reduce((p, i) => p.children[i], copy);
+              const computed = getComputedStyle(node);
+              for (const prop of ["opacity", "transform", "filter"])
+                clone.style.setProperty(prop, computed[prop], "important");
+            }
+          }
+        }
+        function matrixValues(transform) {
+          const { a, b, c, d, e, f } = new DOMMatrix(transform);
+          return [a, b, c, d, e, f];
+        }
+        const svg = new XMLSerializer().serializeToString(wrapper) + "</div></foreignObject></svg>";
+        const overlay = new Image();
+        overlay.src = r.prefix + encodeURIComponent(svg);
+        await overlay.decode();
+        ctx.drawImage(overlay, 0, 0);
+        const jpg = await canvas.convertToBlob({ type: "image/jpeg", quality: 0.93 });
+        if (!jpg) throw Error();
+        if (r.saving || r.ws.readyState !== 1 || time <= r.lastSent) return;
+        r.lastSent = time;
+        r.ws.send(new Blob([new Float64Array([time]), jpg]));
+        r.frames++;
+      } catch {
+        r.error = "Portrait rendering failed. Try reopening Prism.";
+        r.ws.close();
+      } finally {
+        r.pool.push(canvas);
+      }
+    }
     function refreshCreator(save = false) {
       const o = creatorOptions;
       for (const [key, field] of Object.entries(creatorFields)) {
@@ -4851,6 +5030,7 @@ SOFTWARE.
     window.addEventListener("resize", fitCreator);
     function setCreator(enabled) {
       if (creator === enabled) return;
+      if (!enabled) stopRecording();
       menu(false);
       creator = creatorSwitch.checked = enabled;
       creatorSwitch.blur();
@@ -4910,10 +5090,19 @@ SOFTWARE.
 #prism .creator-head{width:100%;line-height:1.02;letter-spacing:-.045em;font-weight:900;white-space:nowrap}
 #prism .creator-head div,#prism .creator-head em{display:block;letter-spacing:-.045em;padding:0 18px}
 #prism .creator-head em{color:var(--creator-accent);font-style:italic}
-#prism .creator-bottom{top:76%;gap:23px}
+#prism .creator-bottom{top:81%;gap:14px}
 #prism .creator-github{font-size:51px;font-weight:850;letter-spacing:-1.6px;line-height:1.1;display:flex;align-items:center;gap:18px}
 #prism .creator-github svg{width:61px;height:61px;fill:currentColor;filter:drop-shadow(0 3px 9px #0006)}
-#prism .creator-site{background:#080a16da;border:2px solid color-mix(in srgb,var(--creator-accent) 52%,transparent);border-radius:80px;padding:17px 40px 20px;color:var(--creator-accent);font:750 47px/1.12 Arial,sans-serif;letter-spacing:-1px;box-shadow:0 9px 36px #0003}
+
+#prism .creator-site{color:white;font:600 44px/1.2 Arial,sans-serif;letter-spacing:-.8px;text-shadow:0 2px 9px #000,0 2px 25px #0007}
+#prism .creator-head span{display:block;margin-top:26px;font:600 38px/1.1 Arial,sans-serif;letter-spacing:-.5px;color:#fffffff0}
+#prism.creator .creator-tools .creator-record{background:#fafaff;color:#181925;border:0;font-size:14px;display:flex;justify-content:center;align-items:center;gap:9px;margin-top:12px}
+#prism.creator .creator-record:before{content:"";width:10px;height:10px;border-radius:50%;background:#ed2952}
+#prism.creator .creator-tools .creator-record[data-live]{background:#db1746;color:white}
+#prism.creator .creator-record[data-live]:before{background:white;border-radius:2px}
+#prism.creator .creator-tools .creator-record:hover{filter:brightness(.92)}
+#prism .creator-status{font:500 12px/1.45 "Segoe UI",sans-serif;color:#bcc2d9;overflow-wrap:anywhere;text-align:center;margin-top:8px}
+
 #prism.creator .creator-frame .prism-count{top:3%!important}
     #prism.creator .creator-frame .scene{inset:0!important}
 #prism.creator .creator-frame .line.phrase{width:76cqw!important;white-space:normal;text-wrap:balance;overflow-wrap:anywhere}
@@ -5201,7 +5390,7 @@ SOFTWARE.
       "#prism .prism-offline:not([hidden]){position:absolute;z-index:10;top:1%;left:50%;transform:translateX(-50%);max-width:94%;width:max-content;text-align:center;background:#261c15f7;border:1px solid #ffbd6366;border-radius:16px;padding:4px 12px;font:600 clamp(10px,1vw,14px) system-ui;color:#ffdda5}";
     let disconnectedAt = Date.now();
     // created by prism.macroworks.co.uk
-    const releaseLabel = "Prism 16.22 · ",
+    const releaseLabel = "Prism 16.23 · ",
       releaseVersion = releaseLabel.split(" ")[1];
     // created by prism.macroworks.co.uk
     // Only a confirmed in-app update can arm this short-lived, single-use handoff.
