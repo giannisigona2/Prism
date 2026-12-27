@@ -338,7 +338,7 @@ public class SongCapture : Completion, Agile {
         var clock=Stopwatch.StartNew();
         try {
             output.WriteByte(1); output.Flush();
-            while(!stopped && clock.Elapsed.TotalSeconds<185) {
+            while(!stopped && clock.Elapsed.TotalSeconds<3910) {
                 int count; capture.GetNextPacketSize(out count);
                 if(count==0) { Thread.Sleep(3); continue; }
                 IntPtr data; int frames, flags;

@@ -318,3 +318,58 @@ test("a slow provider never blocks an available first cue", async (t) => {
   assert.equal(first.words, 2);
   assert.equal((await task).best.words, 2);
 });
+
+test("Creator waits for play and counts repeat queue entries once", () => {
+  const calls = [];
+  let now = 100,
+    pos = 0,
+    playing = false;
+  const item = { uri: "one", uid: "a" };
+  const recording = {
+    ready: true,
+    limit: 2,
+    clips: [],
+    parts: [],
+    samples: [{}],
+    ws: { readyState: 1, send: (message) => calls.push(message) },
+  };
+  const ctx = {
+    recording,
+    performance: { now: () => now },
+    P: { data: { item }, getProgress: () => pos },
+    durationMs: () => 200000,
+    isRunning: () => playing,
+    recordButton: { dataset: {} },
+    recordInfo: {},
+    queueStatus: () => "",
+    closeClip: (r) => r.clips.push({}),
+    stopRecording: (auto) => {
+      calls.push(auto ? "pause" : "stop");
+      recording.saving = true;
+    },
+  };
+  const watch = require("node:vm").runInNewContext(
+    section("function watchQueue(r)", "recordButton.onclick") + "\nwatchQueue",
+    ctx,
+  );
+  watch(recording);
+  assert.deepEqual(calls, []);
+  playing = true;
+  watch(recording);
+  now += 200000;
+  pos = 199987;
+  watch(recording);
+  assert.deepEqual(calls, ["begin"]);
+  item.uid = "b";
+  watch(recording);
+  watch(recording);
+  assert.deepEqual(calls, ["begin", "mark"]);
+  now += 500;
+  pos = 500;
+  watch(recording);
+  now += 199490;
+  pos = 199990;
+  watch(recording);
+  watch(recording);
+  assert.deepEqual(calls, ["begin", "mark", "pause"]);
+});

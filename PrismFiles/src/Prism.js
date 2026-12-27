@@ -4417,6 +4417,7 @@ THE SOFTWARE.
       }
     }
     function renderFrame() {
+      if (recording?.limit) watchQueue(recording);
       const now = performance.now(),
         dt = Math.max(0, Math.min(0.08, (now - prev) / 1000));
       if (P.data?.item?.uri && P.data.item.uri !== uri) track();
@@ -4821,16 +4822,142 @@ SOFTWARE.
     recordInfo.className = "creator-status";
     recordInfo.setAttribute("role", "status");
     recordInfo.textContent = "1080 × 1920 · 240 fps offline render · Spotify audio · Up to 3 min";
-    overlays.append(recordButton, recordInfo);
+    const songRow = document.createElement("label"),
+      songCount = document.createElement("input");
+    songRow.className = "creator-songs";
+    songRow.textContent = "Songs to record";
+    songCount.type = "number";
+    songCount.min = 1;
+    songCount.max = 99;
+    songCount.step = 1;
+    songCount.placeholder = "Manual";
+    songRow.append(songCount);
+    overlays.append(songRow, recordButton, recordInfo);
+    const manualHint = recordInfo.textContent;
+    songCount.oninput = () => {
+      recordInfo.textContent = songCount.value
+        ? "Current song first · One MP4 per song · 60 min total"
+        : manualHint;
+    };
     let recording = null;
-    function stopRecording() {
+    function queueStatus(r) {
+      return r.limit ? "Song " + (r.clips.length + 1) + " / " + r.limit + " · " : "";
+    }
+    // Store compact, independent animation chunks. Decode only the next
+    // few seconds during export, even for a long queue.
+    function packSamples(r) {
+      if (!r.samples.length) return;
+      const raw = JSON.stringify(r.samples.map(({ art, ...sample }) => sample));
+      const packed = new Response(
+        new Blob([raw]).stream().pipeThrough(new CompressionStream("gzip")),
+      ).blob();
+      packed.catch(() => {
+        if (recording === r) {
+          r.error = "Could not buffer animation.";
+          r.ws.close();
+        }
+      });
+      r.parts.push(packed);
+      r.samples = [];
+    }
+    function closeClip(r) {
+      packSamples(r);
+      r.clips.push({ parts: r.parts, album: r.album || { cover: "none" } });
+      r.parts = [];
+      r.samples = [];
+      r.art = undefined;
+      r.album = null;
+      r.opt = null;
+      r.time = -Infinity;
+      r.second = -1;
+    }
+    async function unpack(r) {
+      const blob = await r.clip.parts[r.part++];
+      const batch = JSON.parse(
+        await new Response(blob.stream().pipeThrough(new DecompressionStream("gzip"))).text(),
+      );
+      for (const sample of batch) sample.art = r.clip.album;
+      return batch;
+    }
+    function stopRecording(auto = false) {
       const r = recording;
       if (!r || r.saving) return;
+      clearInterval(r.monitor);
       r.saving = true;
+      if (auto && isRunning())
+        try {
+          Promise.resolve(P.pause()).catch(() => {});
+        } catch {}
       recordButton.disabled = true;
       recordButton.textContent = "Finishing…";
-      if (r.start && r.ws.readyState === 1) r.ws.send("stop");
-      else r.ws.close();
+      if (r.start && r.ws.readyState === 1) {
+        if (r.limit && (r.parts.length || r.samples.length)) closeClip(r);
+        r.ws.send("stop");
+      } else {
+        r.error = "Recording cancelled.";
+        r.ws.close();
+      }
+    }
+    function watchQueue(r) {
+      if (recording !== r || r.saving || !r.ready || r.ws.readyState !== 1) return;
+      const item = P.data?.item,
+        playing = isRunning();
+      const id = item?.uri;
+      let pos;
+      try {
+        pos = Number(P.getProgress());
+      } catch {
+        pos = NaN;
+      }
+      if (!r.start) {
+        if (!id || !playing) return;
+        r.ws.send("begin");
+        r.start = performance.now();
+        r.id = id;
+        r.uid = item.uid;
+        r.position = pos;
+        recordButton.dataset.live = "true";
+        recordButton.textContent = "Stop & save";
+        recordInfo.textContent = queueStatus(r) + "Recording";
+      }
+      if (!r.limit) return;
+      const length = durationMs();
+      const changed =
+        id &&
+        (id !== r.id ||
+          (item.uid && r.uid && item.uid !== r.uid) ||
+          (r.length > 1000 && r.position > r.length - 500 && pos < 300 && r.position - pos > 500));
+      if (changed && performance.now() - r.start < 60) return;
+      if (changed) {
+        if (r.clips.length + 1 >= r.limit) return stopRecording(true);
+        if (!r.samples.length && !r.parts.length) {
+          r.id = id;
+          r.uid = item.uid;
+          r.position = pos;
+          r.length = length;
+          return;
+        }
+        closeClip(r);
+        r.ws.send("mark");
+        r.start = performance.now();
+        r.id = id;
+        r.uid = item.uid;
+        r.pausedAt = 0;
+        r.length = r.position = 0;
+        r.settle = performance.now() + 180;
+        return;
+      }
+      if (!playing) {
+        r.pausedAt ||= performance.now();
+        if (performance.now() - r.pausedAt > 1600) return stopRecording();
+        return;
+      }
+      r.pausedAt = 0;
+      if (!id || !Number.isFinite(pos) || performance.now() < r.settle) return;
+      r.position = pos;
+      if (length > 0) r.length = length;
+      if (r.clips.length + 1 === r.limit && length > 0 && pos >= length - 25 && pos <= length + 200)
+        return stopRecording(true);
     }
     recordButton.onclick = (event) => {
       if (!event.isTrusted) return;
@@ -4840,17 +4967,23 @@ SOFTWARE.
         return;
       }
       if (recording) return stopRecording();
+      if (!songCount.reportValidity()) return;
+      const limit = Number(songCount.value);
+      songCount.disabled = true;
+      recordButton.blur();
       const ws = new WebSocket("ws://127.0.0.1:17866/record");
-      const r = (recording = { ws, start: 0, second: -1 });
+      const r = (recording = { ws, limit, clips: [], parts: [], index: 0, start: 0, second: -1 });
       recordButton.textContent = "Cancel";
       recordInfo.textContent = "Connecting to Prism…";
       const timeout = setTimeout(() => {
-        if (!r.start) ws.close();
+        if (!r.ready) ws.close();
       }, 10000);
-      ws.onopen = () => ws.send("start");
+      ws.onopen = () => ws.send(limit ? "queue" : "start");
       ws.onerror = () => {};
       ws.onclose = () => {
         clearTimeout(timeout);
+        clearInterval(r.monitor);
+        songCount.disabled = false;
         if (recording !== r) return;
         recording = null;
         recordButton.disabled = false;
@@ -4863,7 +4996,21 @@ SOFTWARE.
           r.ack = Number(data.slice(4));
           return;
         }
+        if (data === "limit") {
+          stopRecording(true);
+          return;
+        }
+        if (data.startsWith("saved:")) {
+          r.clips[r.index++] = null;
+          return;
+        }
         if (data.startsWith("render:")) {
+          clearInterval(r.monitor);
+          r.sent = r.ack = 0;
+          if (r.limit) {
+            r.clip = r.clips[r.index];
+            r.part = 0;
+          }
           r.saving = true;
           recordButton.textContent = "Cancel export";
           recordButton.disabled = false;
@@ -4885,9 +5032,15 @@ SOFTWARE.
           recordInfo.textContent = data;
           return;
         }
-        r.start = performance.now();
-        recordButton.dataset.live = "true";
-        recordButton.textContent = "Stop & save";
+        r.ready = true;
+        if (r.limit) {
+          recordInfo.textContent = "Armed · Press Play to start";
+          r.monitor = setInterval(() => watchQueue(r), 25);
+        } else {
+          r.start = performance.now();
+          recordButton.dataset.live = "true";
+          recordButton.textContent = "Stop & save";
+        }
         r.samples = [];
         r.ack = r.sent = 0;
         r.style =
@@ -4906,7 +5059,7 @@ SOFTWARE.
     // and any other applications are outside the exported image.
     function capturePortrait() {
       const r = recording;
-      if (!r?.opt || r.saving || r.ws.readyState !== 1) return;
+      if (!r?.opt || r.saving || r.ws.readyState !== 1 || (r.limit && r.id !== r.opt.key)) return;
       const time = performance.now() - r.start;
       if (time - r.time < 15) return;
       r.time = time;
@@ -4915,6 +5068,7 @@ SOFTWARE.
         if (seconds !== r.second) {
           r.second = seconds;
           recordInfo.textContent =
+            queueStatus(r) +
             Math.floor(seconds / 60) +
             ":" +
             String(seconds % 60).padStart(2, "0") +
@@ -4979,6 +5133,7 @@ SOFTWARE.
           screen: style.mixBlendMode === "screen",
           light: light ? Number(getComputedStyle(light).opacity) : 0,
         });
+        if (r.limit && r.samples.length >= 60) packSamples(r);
       } catch {
         r.error = "Unable to sample the portrait.";
         r.ws.close();
@@ -5015,7 +5170,8 @@ SOFTWARE.
       };
     }
     async function exportPortrait(r, total) {
-      if (!r.samples.length || !Number.isInteger(total) || total < 1 || total > 43200) throw Error();
+      if (r.limit) r.samples = await unpack(r);
+      if (!r.samples.length || !Number.isInteger(total) || total < 1 || total > 865000) throw Error();
       const W = 1080,
         H = 1920,
         scene = new OffscreenCanvas(W, H),
@@ -5053,12 +5209,21 @@ SOFTWARE.
         r.ws.send(jpg);
         r.sent++;
         if (r.sent % 12 === 0 || r.sent === total)
-          recordInfo.textContent = "Rendering 240 fps · " + Math.floor((r.sent * 100) / total) + "%";
+          recordInfo.textContent =
+            (r.limit ? "Song " + (r.index + 1) + " / " + r.clips.length + " · " : "") +
+            "Rendering 240 fps · " +
+            Math.floor((r.sent * 100) / total) +
+            "%";
       };
       try {
         for (let i = 0; i < total; i++) {
           if (r.ws.readyState !== 1) throw Error();
           const ms = (i * 1000) / 240;
+          if (r.limit && cursor >= r.samples.length - 2 && r.part < r.clip.parts.length) {
+            r.samples = r.samples.slice(cursor).concat(await unpack(r));
+            cursor = 0;
+            previous = -1;
+          }
           while (cursor + 1 < r.samples.length && r.samples[cursor + 1].time <= ms) cursor++;
           const x = r.samples[cursor],
             y = r.samples[cursor + 1] || x;
@@ -5232,6 +5397,9 @@ SOFTWARE.
 #prism.creator .creator-tools .creator-record[data-live]{background:#db1746;color:white}
 #prism.creator .creator-record[data-live]:before{background:white;border-radius:2px}
 #prism.creator .creator-tools .creator-record:hover{filter:brightness(.92)}
+#prism .creator-songs{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:16px 0 2px;font:600 13px "Segoe UI",sans-serif;color:#e3e9ff;flex-wrap:wrap}
+#prism .creator-songs input{width:82px;box-sizing:border-box;padding:7px 5px 7px 9px;color:white;background:#090d19;border:1px solid #ffffff32;border-radius:9px;font:600 13px "Segoe UI",sans-serif;color-scheme:dark}
+#prism .creator-songs input::placeholder{color:#aeb6ce}
 #prism .creator-status{font:500 12px/1.45 "Segoe UI",sans-serif;color:#bcc2d9;overflow-wrap:anywhere;text-align:center;margin-top:8px}
 
 #prism.creator .creator-frame .prism-count{top:3%!important}
@@ -5521,7 +5689,7 @@ SOFTWARE.
       "#prism .prism-offline:not([hidden]){position:absolute;z-index:10;top:1%;left:50%;transform:translateX(-50%);max-width:94%;width:max-content;text-align:center;background:#261c15f7;border:1px solid #ffbd6366;border-radius:16px;padding:4px 12px;font:600 clamp(10px,1vw,14px) system-ui;color:#ffdda5}";
     let disconnectedAt = Date.now();
     // created by prism.macroworks.co.uk
-    const releaseLabel = "Prism 16.24 · ",
+    const releaseLabel = "Prism 16.25 · ",
       releaseVersion = releaseLabel.split(" ")[1];
     // created by prism.macroworks.co.uk
     // Only a confirmed in-app update can arm this short-lived, single-use handoff.

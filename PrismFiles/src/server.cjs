@@ -339,6 +339,11 @@ function enableRecording() {
   });
   recorder.on("error", () => {});
   recorder.on("connection", (socket) => {
+    const cuts = [0],
+      stamp = new Date().toISOString().replace(/[:.]/g, "-");
+    let queue = false,
+      armed = false,
+      index = 0;
     let captureProcess,
       folder,
       timer,
@@ -375,74 +380,92 @@ function enableRecording() {
       if (saving || closed) return;
       saving = true;
       clearTimeout(timer);
-      target = Math.min(43200, Math.round((performance.now() - start) * 0.24));
+      const end = Math.round((performance.now() - start) * 0.24);
+      if (end - cuts[cuts.length - 1] >= 12) cuts.push(end);
       captureProcess.stdin.end();
       if (!signal) return finish("No Spotify sound detected. Check playback or audio restrictions.");
-      if (target < 12) return finish("Try a longer clip.");
+      if (cuts.length < 2) return finish("Try a longer clip.");
       captureProcess.once("close", (code) => {
         if (closed) return;
         if (code !== 0) return finish("Spotify capture ended unexpectedly.");
         fs.closeSync(pcm);
         pcm = undefined;
-        const output = "Prism-" + new Date().toISOString().replace(/[:.]/g, "-") + ".mp4";
-        // One incoming JPEG per time step. No rate conversion or frame duplication.
-        encoderProcess = spawn(
-          ff,
-          [
-            "-nostdin",
-            "-n",
-            "-f",
-            "image2pipe",
-            "-framerate",
-            "240",
-            "-vcodec",
-            "mjpeg",
-            "-i",
-            "pipe:0",
-            "-f",
-            "s16le",
-            "-ar",
-            "44100",
-            "-ac",
-            "2",
-            "-i",
-            "sound.pcm",
-            "-t",
-            (target / 240).toFixed(6),
-            "-vf",
-            "format=yuv420p",
-            "-fps_mode",
-            "passthrough",
-            "-af",
-            "apad",
-            "-c:v",
-            "libx264",
-            "-preset",
-            "veryfast",
-            "-crf",
-            "17",
-            "-c:a",
-            "aac",
-            "-b:a",
-            "256k",
-            "-movflags",
-            "+faststart",
-            "clip.mp4",
-          ],
-          { cwd: folder, windowsHide: true, stdio: ["pipe", "ignore", "ignore"] },
-        );
-        encoderProcess.on("error", () => finish("Could not start FFmpeg."));
-        encoderProcess.stdin.on("error", () => finish("Video encoding failed."));
-        encoderProcess.on("close", (result) => {
-          if (closed) return;
-          if (result || count !== target) return finish("MP4 export failed. Check free disk space.");
-          fs.rename(path.join(folder, "clip.mp4"), path.join(videos, output), (err) =>
-            finish(err ? "Could not save MP4." : "Saved in Videos / Prism · " + output),
-          );
-        });
-        if (socket.readyState === 1) socket.send("render:" + target);
-        timer = setTimeout(() => finish("Render timed out."), 120000);
+        encodeClip();
       });
+    }
+    function encodeClip() {
+      count = 0;
+      target = cuts[index + 1] - cuts[index];
+      const output = "Prism-" + stamp + (queue ? "-" + String(index + 1).padStart(2, "0") : "") + ".mp4";
+      // One incoming JPEG per time step. No rate conversion or frame duplication.
+      encoderProcess = spawn(
+        ff,
+        [
+          "-nostdin",
+          "-n",
+          "-f",
+          "image2pipe",
+          "-framerate",
+          "240",
+          "-vcodec",
+          "mjpeg",
+          "-i",
+          "pipe:0",
+          "-f",
+          "s16le",
+          "-ar",
+          "44100",
+          "-ac",
+          "2",
+          "-ss",
+          (cuts[index] / 240).toFixed(6),
+          "-i",
+          "sound.pcm",
+          "-t",
+          (target / 240).toFixed(6),
+          "-vf",
+          "format=yuv420p",
+          "-fps_mode",
+          "passthrough",
+          "-af",
+          "apad",
+          "-c:v",
+          "libx264",
+          "-preset",
+          "veryfast",
+          "-crf",
+          "17",
+          "-c:a",
+          "aac",
+          "-b:a",
+          "256k",
+          "-movflags",
+          "+faststart",
+          "clip.mp4",
+        ],
+        { cwd: folder, windowsHide: true, stdio: ["pipe", "ignore", "ignore"] },
+      );
+      encoderProcess.on("error", () => finish("Could not start FFmpeg."));
+      encoderProcess.stdin.on("error", () => finish("Video encoding failed."));
+      encoderProcess.on("close", (result) => {
+        if (closed) return;
+        if (result || count !== target) return finish("MP4 export failed. Check free disk space.");
+        clearTimeout(timer);
+        fs.rename(path.join(folder, "clip.mp4"), path.join(videos, output), (err) => {
+          if (err) return finish("Could not save MP4.");
+          if (++index === cuts.length - 1)
+            return finish(
+              queue
+                ? "Saved " + index + " MP4" + (index === 1 ? "" : "s") + " in Videos / Prism"
+                : "Saved in Videos / Prism · " + output,
+            );
+          if (socket.readyState !== 1) return finish("");
+          socket.send("saved:" + index);
+          encodeClip();
+        });
+      });
+      if (socket.readyState === 1) socket.send("render:" + target);
+      timer = setTimeout(() => finish("Render timed out."), 120000);
     }
     socket.on("error", () => {});
     socket.on("close", () => {
@@ -475,7 +498,9 @@ function enableRecording() {
         }
 
         if (!captureProcess) {
-          if (binary || String(data) !== "start" || busy) return finish("Recorder unavailable or busy.");
+          queue = !binary && String(data) === "queue";
+          if (binary || (!queue && String(data) !== "start") || busy)
+            return finish("Recorder unavailable or busy.");
           ff = encoder();
           if (!ff) return finish("Install FFmpeg using winget install Gyan.FFmpeg");
           fs.mkdirSync(videos, { recursive: true });
@@ -495,20 +520,26 @@ function enableRecording() {
           captureProcess.stdout.on("data", (buf) => {
             if (closed) return;
             try {
-              if (start === undefined) {
+              if (!armed) {
                 if (buf[0] !== 1) return finish("Audio startup failed.");
                 buf = buf.subarray(1);
-                start = performance.now();
+                armed = true;
+                if (!queue) start = performance.now();
                 clearTimeout(timer);
-                timer = setTimeout(() => {
-                  try {
-                    save();
-                  } catch {
-                    finish("Export failed.");
-                  }
-                }, 180000);
+                timer = setTimeout(
+                  () => {
+                    if (queue) return finish("Press Record again when ready to play.");
+                    try {
+                      save();
+                    } catch {
+                      finish("Export failed.");
+                    }
+                  },
+                  queue ? 300000 : 180000,
+                );
                 socket.send("ready");
               }
+              if (start === undefined) return;
               if (!signal) signal = buf.some((v) => v !== 0);
               fs.writeSync(pcm, buf);
             } catch {
@@ -517,7 +548,23 @@ function enableRecording() {
           });
           return;
         }
+        if (queue && armed && !binary && String(data) === "begin" && start === undefined) {
+          start = performance.now();
+          clearTimeout(timer);
+          timer = setTimeout(() => {
+            socket.send("limit");
+            timer = setTimeout(() => finish("Queue timeout."), 4000);
+          }, 3600000);
+          return;
+        }
         if (start === undefined) return finish("Cancelled.");
+        if (queue && !binary && String(data) === "mark") {
+          const frame = Math.round((performance.now() - start) * 0.24);
+          if (frame - cuts[cuts.length - 1] < 12 || cuts.length >= 99)
+            return finish("Invalid song boundary.");
+          cuts.push(frame);
+          return;
+        }
         if (!binary && String(data) === "stop") return save();
         return finish("Unexpected recording message.");
       } catch {
