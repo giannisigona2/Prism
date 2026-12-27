@@ -155,7 +155,7 @@
     css.textContent +=
       '\n#prism{--kick:0;--blast:0}\n#prism .mist{opacity:.28;transform:scale(calc(1 + var(--blast)*.14))}\n#prism.computer canvas{opacity:.79}\n#prism .desk .panel{background:#0a0b13e8;box-shadow:inset 0 1px #ffffff26,0 28px 74px #0009}\n#prism .desk[data-shot="0"] .terminal{font-size:clamp(32px,6vw,124px)}\n#prism .desk[data-shot="0"] .panel{background:none;box-shadow:none}\n#prism .desk[data-shot="2"] .terminal{font-size:clamp(30px,5vw,105px);letter-spacing:-.06em}\n#prism .desk .disc:before{transform:translateX(calc(var(--kick)*3vw))}\n#prism .halo{display:none;position:absolute;height:64vmin;width:64vmin;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-12deg) scale(calc(.95 + var(--kick)*.105));background:var(--art) center/cover;border:1px solid #ffffff55;box-shadow:0 0 90px rgba(var(--ink),.45);pointer-events:none}\n#prism[data-edit=orbit] .halo,#prism[data-edit=poster] .halo{display:block}\n#prism[data-edit=orbit] .halo{border-radius:50%;opacity:.67;box-shadow:0 0 0 1.3vmin #09091388,0 0 0 1.45vmin rgba(var(--ice),.6),0 0 0 5vmin #0003,0 0 0 5.12vmin #fff5,0 0 110px rgba(var(--ink),.8)}\n#prism[data-edit=orbit] .halo:after{content:\'\';position:absolute;inset:-4vmin;border:1vmin dashed rgba(var(--ice),.58);border-radius:50%;transform:rotate(var(--turn))}\n#prism[data-edit=poster] .halo{filter:grayscale(.84) contrast(1.2);opacity:.74}\n#prism[data-edit=poster] .hero{font-family:Impact,"Arial Black",sans-serif;letter-spacing:.01em;font-style:italic}\n#prism:is([data-edit=echo],[data-edit=supernova]) .hero:before,#prism:is([data-edit=echo],[data-edit=supernova]) .hero:after{content:attr(data-echo);position:absolute;inset:0;pointer-events:none;color:transparent;-webkit-text-stroke:1.6px rgba(var(--ice),.74);text-shadow:none;transform:translateY(-94%) skewX(-9deg);opacity:.55}\n#prism:is([data-edit=echo],[data-edit=supernova]) .hero:after{transform:translateY(94%) skewX(-9deg);-webkit-text-stroke-color:rgb(var(--ink))}\n#prism .phrase .hero:before,#prism .phrase .hero:after{display:none}\n#prism:is([data-edit=echo],[data-edit=supernova],[data-edit=poster],[data-edit=orbit]) .ghost{display:none}\n#prism[data-edit=supernova] .hero{color:white;text-shadow:0 4px rgb(var(--ice)),0 9px #171023,0 12px 36px #000,0 0 64px rgb(var(--ink))}\n#prism .caption,#prism.computer .caption{top:auto;bottom:14%;left:8%;right:8%;font:650 clamp(18px,1.65vw,36px)/1.26 "Segoe UI";color:#fffd;pointer-events:none;text-shadow:0 2px 6px black,0 0 12px black}\n#prism .caption .current{color:white;background:rgba(var(--ink),.55);border-radius:.25em;box-shadow:0 0 0 .09em rgba(var(--ink),.55);border:0}\n#prism .down{top:72%}\n#prism footer button:nth-child(5){border-color:rgba(var(--ice),.65);min-width:134px}\n#prism .ghost{opacity:.2}\n#prism .desk .diff{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n#prism .desk .arrows{pointer-events:none}\n@media(max-height:700px){#prism footer{bottom:2%}#prism .caption{bottom:16%}}\n\n';
     css.textContent +=
-      '\n#prism .light{opacity:.91;background:none}\n#prism canvas:not(.light){opacity:.58;mix-blend-mode:screen}\n#prism .scene{isolation:isolate}\n#prism .scene:before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at center,#0009 0%,transparent 62%)}\n#prism .ghost{display:none}\n#prism .hero{letter-spacing:-.042em;text-shadow:0 .025em .05em #0006,0 .045em 0 rgba(var(--ink),.42),0 15px 42px #0009}\n#prism .halo{display:none}\n#prism .caption,#prism.computer .caption{bottom:15%;font:650 clamp(16px,1.8vw,35px)/1.45 "Segoe UI",sans-serif;color:#ffffffa8;left:10%;right:10%;text-shadow:0 2px 8px #000,0 0 25px #000}\n#prism .caption .current{color:white;background:none;box-shadow:none;border-bottom:3px solid rgb(var(--ice));border-radius:0;text-shadow:0 0 22px rgba(var(--ice),.9)}\n#prism .caption span{transition:color .1s}\n#prism .caption.waiting{bottom:39%;font-size:clamp(22px,4.5vw,86px);font-weight:800;color:white;line-height:1.05}\n#prism .deck{pointer-events:none;position:absolute;inset:0;isolation:isolate;overflow:hidden}\n#prism .deck i{position:absolute;inset:0;background:var(--art) center/cover;opacity:0;will-change:transform}\n#prism[data-edit=parallax] .deck i{opacity:.68;filter:grayscale(.65) contrast(1.32);clip-path:polygon(0 0,26% 0,14% 100%,0 100%)}\n#prism[data-edit=parallax] .deck i:nth-child(2){clip-path:polygon(27% 0,53% 0,41% 100%,15% 100%);opacity:.36}\n#prism[data-edit=parallax] .deck i:nth-child(3){clip-path:polygon(54% 0,80% 0,68% 100%,42% 100%);opacity:.43}\n#prism[data-edit=parallax] .deck i:nth-child(4){clip-path:polygon(81% 0,100% 0,100% 100%,69% 100%)}\n#prism[data-edit=sleeve] .halo{display:block;border-radius:4px;width:32vw;height:32vw;left:25%;box-shadow:0 30px 90px #0009,1em 1em rgba(var(--ink),.48),2em 2em rgba(var(--ice),.18)}\n#prism[data-edit=sleeve] .scene{left:42%;right:2%}\n#prism[data-edit=sleeve] .line{transform-origin:center}\n#prism[data-edit=sleeve] .hero{font-style:italic;color:white}\n#prism[data-edit=sleeve] .caption{left:46%;right:5%;bottom:21%;text-align:center}\n#prism[data-edit=sleeve] .caption.waiting{bottom:42%;font-size:3.4vw}\n#prism[data-edit=echo] .hero{font-family:Impact,"Arial Black";font-style:italic}\n#prism[data-edit=fold] .hero{color:rgb(var(--ice));font-family:Impact,"Arial Black";letter-spacing:.015em}\n#prism[data-edit=poster] .halo{width:51vmin;height:64vmin;filter:grayscale(1) contrast(1.22);border:10px solid #f4f3ea;transform:translate(-50%,-50%) rotate(9deg)}\n#prism[data-edit=poster] .hero{font-family:Georgia,serif;font-style:italic;font-weight:800;letter-spacing:-.075em}\n#prism[data-edit=orbit] .halo{height:51vmin;width:51vmin}\n#prism[data-edit=supernova] canvas:not(.light){opacity:.94}\n#prism[data-edit=supernova] .hero{font-family:Impact,"Arial Black";letter-spacing:.015em}\n#prism .shutter{position:absolute;inset:0;pointer-events:none;z-index:2;opacity:0;background:linear-gradient(114deg,transparent 15%,rgba(var(--ink),.83) 38%,rgba(var(--ice),.8) 42%,#080814 43%,#080814 68%,transparent 69%);mix-blend-mode:screen}\n#prism footer{width:max-content;max-width:95%;margin:auto;left:0;right:0;background:#060912a6;border-radius:40px;backdrop-filter:blur(22px);padding:7px;border:1px solid #ffffff26}\n#prism footer button{background:transparent;border:1px solid transparent}\n#prism footer button:nth-child(2){background:white;color:#0d0d18}\n#prism header .mode{color:rgb(var(--ice));background:#0809119c}\n#prism .guide{position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 10vw #0006}\n#prism .guide:before,#prism .guide:after{content:\'\';position:absolute;left:4%;right:4%;height:1px;background:linear-gradient(90deg,transparent,rgba(var(--ice),.55),transparent);opacity:.38}\n#prism .guide:before{top:3%}#prism .guide:after{bottom:3%}\n#prism .line.phrase{width:75vw}\n#prism[data-edit=sleeve] .line.phrase{width:47vw}\n#prism .hero:empty:before,#prism .hero:empty:after{display:none}\n#prism[data-edit=supernova] .hero:before,#prism[data-edit=supernova] .hero:after{opacity:.36}\n\n#prism:is([data-edit=supernova],[data-edit=echo]) .hero:after{transform:translateY(79%) skewX(-8deg) scale(.81);opacity:.31}\n#prism:is([data-edit=supernova],[data-edit=echo]) .hero:before{transform:translateY(-79%) skewX(-8deg) scale(.81);opacity:.31}\n#prism .caption:not(.waiting){background:linear-gradient(90deg,transparent,#04040a5e 32%,#04040a5e 68%,transparent);padding:.18em .65em;border-radius:2em}\n#prism .caption.waiting{font-size:clamp(20px,3.2vw,62px);max-height:38vh;overflow:hidden;line-height:1.18}\n#prism .hero:empty,#prism .tail:empty{visibility:hidden}\n#prism header{z-index:4}\n@media(max-width:960px){#prism footer{gap:1px}#prism footer button{font-size:12px;padding:9px}#prism footer span{margin-left:4px}#prism .caption{bottom:19%}}\n';
+      '\n#prism .light{opacity:.91;background:none}\n#prism canvas:not(.light){opacity:.58;mix-blend-mode:screen}\n#prism .scene{isolation:isolate}\n#prism .scene:before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at center,#0009 0%,transparent 62%)}\n#prism .ghost{display:none}\n#prism .hero{letter-spacing:-.042em;text-shadow:0 .025em .05em #0006,0 .045em 0 rgba(var(--ink),.42),0 15px 42px #0009}\n#prism .halo{display:none}\n#prism .caption,#prism.computer .caption{bottom:15%;font:650 clamp(16px,1.8vw,35px)/1.45 "Segoe UI",sans-serif;color:#ffffffa8;left:10%;right:10%;text-shadow:0 2px 8px #000,0 0 25px #000}\n#prism .caption .current{color:white;background:none;box-shadow:none;border-bottom:3px solid rgb(var(--ice));border-radius:0;text-shadow:0 0 22px rgba(var(--ice),.9)}\n#prism .caption span{transition:color .1s}\n#prism .caption.waiting{bottom:39%;font-size:clamp(22px,4.5vw,86px);font-weight:800;color:white;line-height:1.05}\n#prism .deck{pointer-events:none;position:absolute;inset:0;isolation:isolate;overflow:hidden}\n#prism .deck i{position:absolute;inset:0;background:var(--art) center/cover;opacity:0;will-change:transform}\n#prism[data-edit=parallax] .deck i{opacity:.68;filter:grayscale(.65) contrast(1.32);clip-path:polygon(0 0,26% 0,14% 100%,0 100%)}\n#prism[data-edit=parallax] .deck i:nth-child(2){clip-path:polygon(27% 0,53% 0,41% 100%,15% 100%);opacity:.36}\n#prism[data-edit=parallax] .deck i:nth-child(3){clip-path:polygon(54% 0,80% 0,68% 100%,42% 100%);opacity:.43}\n#prism[data-edit=parallax] .deck i:nth-child(4){clip-path:polygon(81% 0,100% 0,100% 100%,69% 100%)}\n#prism[data-edit=sleeve] .halo{display:block;border-radius:4px;width:32vw;height:32vw;left:25%;box-shadow:0 30px 90px #0009,1em 1em rgba(var(--ink),.48),2em 2em rgba(var(--ice),.18)}\n#prism[data-edit=sleeve] .scene{left:42%;right:2%}\n#prism[data-edit=sleeve] .line{transform-origin:center}\n#prism[data-edit=sleeve] .hero{font-style:italic;color:white}\n#prism[data-edit=sleeve] .caption{left:46%;right:5%;bottom:21%;text-align:center}\n#prism[data-edit=sleeve] .caption.waiting{bottom:42%;font-size:3.4vw}\n#prism[data-edit=echo] .hero{font-family:Impact,"Arial Black";font-style:italic}\n#prism[data-edit=fold] .hero{color:rgb(var(--ice));font-family:Impact,"Arial Black";letter-spacing:.015em}\n#prism[data-edit=poster] .halo{width:51vmin;height:64vmin;filter:grayscale(1) contrast(1.22);border:10px solid #f4f3ea;transform:translate(-50%,-50%) rotate(9deg)}\n#prism[data-edit=poster] .hero{font-family:Georgia,serif;font-style:italic;font-weight:800;letter-spacing:-.075em}\n#prism[data-edit=orbit] .halo{height:51vmin;width:51vmin}\n#prism[data-edit=supernova] canvas:not(.light){opacity:.94}\n#prism[data-edit=supernova] .hero{font-family:Impact,"Arial Black";letter-spacing:.015em}\n#prism .shutter{position:absolute;inset:0;pointer-events:none;z-index:2;opacity:0;background:linear-gradient(114deg,transparent 15%,rgba(var(--ink),.83) 38%,rgba(var(--ice),.8) 42%,#080814 43%,#080814 68%,transparent 69%);mix-blend-mode:screen}\n#prism footer{width:max-content;max-width:95%;margin:auto;left:0;right:0;background:#060912a6;border-radius:40px;backdrop-filter:blur(22px);padding:7px;border:1px solid #ffffff26}\n#prism footer button{background:transparent;border:1px solid transparent}\n#prism footer button:nth-child(2){background:white;color:#0d0d18}\n#prism header .mode{color:rgb(var(--ice));background:#0809119c}\n#prism .guide{position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 10vw #0006}\n#prism .line.phrase{width:75vw}\n#prism[data-edit=sleeve] .line.phrase{width:47vw}\n#prism .hero:empty:before,#prism .hero:empty:after{display:none}\n#prism[data-edit=supernova] .hero:before,#prism[data-edit=supernova] .hero:after{opacity:.36}\n\n#prism:is([data-edit=supernova],[data-edit=echo]) .hero:after{transform:translateY(79%) skewX(-8deg) scale(.81);opacity:.31}\n#prism:is([data-edit=supernova],[data-edit=echo]) .hero:before{transform:translateY(-79%) skewX(-8deg) scale(.81);opacity:.31}\n#prism .caption:not(.waiting){background:linear-gradient(90deg,transparent,#04040a5e 32%,#04040a5e 68%,transparent);padding:.18em .65em;border-radius:2em}\n#prism .caption.waiting{font-size:clamp(20px,3.2vw,62px);max-height:38vh;overflow:hidden;line-height:1.18}\n#prism .hero:empty,#prism .tail:empty{visibility:hidden}\n#prism header{z-index:4}\n@media(max-width:960px){#prism footer{gap:1px}#prism footer button{font-size:12px;padding:9px}#prism footer span{margin-left:4px}#prism .caption{bottom:19%}}\n';
     document.head.append(css);
     const el = document.createElement("div");
     el.id = "prism";
@@ -3634,7 +3634,7 @@ THE SOFTWARE.
                 ctx.save();
                 try {
                   ctx.setTransform(1, 0, 0, 1, 0, 0);
-                  ctx.clearRect(0, 0, cv.width, cv.height);
+                  ctx.globalCompositeOperation = "copy";
                   ctx.drawImage(bitmap, 0, 0);
                   painted = true;
                 } finally {
@@ -3893,6 +3893,15 @@ THE SOFTWARE.
 #prism.at-rest .halo{left:50%;top:34%;width:min(55vw,34vh);height:min(55vw,34vh)}
 #prism .rest-stack{left:7%;right:7%;top:67%}
 }
+#prism:not(.developer) .options .cap-row{display:none}
+#prism .cap-row select{font:600 13px system-ui;color:rgb(var(--ice));background:#101420;border:1px solid rgba(var(--ice),.35);border-radius:9px;padding:5px 8px;color-scheme:dark}
+@media(prefers-reduced-motion:no-preference){
+#prism .visible .rest-title{animation:prism-breathe 9s ease-in-out infinite}
+#prism .visible .rest-bars i{animation:prism-bar-float 3.7s ease-in-out infinite}
+#prism .visible .rest-bars i+i{animation-delay:-1.45s;animation-duration:4.2s}
+@keyframes prism-breathe{0%,100%{transform:perspective(95vw) translateY(0) rotateY(0)}35%{transform:perspective(95vw) translateY(-.48vh) rotateY(-2deg)}70%{transform:perspective(95vw) translateY(.28vh) rotateY(1.6deg)}}
+@keyframes prism-bar-float{0%,100%{transform:translateY(-.18vmin) scaleY(.95)}50%{transform:translateY(.18vmin) scaleY(1.05)}}
+}
 #prism .prism-fps{display:none;position:absolute;left:2vw;bottom:3vh;z-index:11;pointer-events:none;padding:6px 10px;border-radius:9px;color:rgb(var(--ice));background:#080913cf;border:1px solid rgba(var(--ice),.34);font:600 13px/1.2 Consolas,monospace}
 #prism.developer .prism-fps{display:block}
 #prism .prism-resumed{position:absolute;z-index:3;opacity:0;pointer-events:none;width:4.8vmin;height:5.6vmin;transform:translate(-50%,-50%) skewX(-10deg);filter:drop-shadow(0 2px 3px #0009) drop-shadow(0 0 1vmin rgba(var(--ice),.5))}
@@ -3966,7 +3975,8 @@ THE SOFTWARE.
               (soft ? 0 : Math.sin(t * 1.43 + i * 2) * 6 + hit * 3 * (i % 2 ? 1 : -1)) +
               "%) scale(1.12)"),
         );
-      cover.style.setProperty("--kick", (next === "sleeve" ? coverKick : hit).toFixed(3));
+      if (next === "sleeve" || next === "poster" || next === "orbit")
+        cover.style.setProperty("--kick", (next === "sleeve" ? coverKick : hit).toFixed(3));
       mist.style.setProperty("--blast", impact.toFixed(3));
     }
 
@@ -4133,11 +4143,11 @@ THE SOFTWARE.
       hero.style.filter = soft
         ? "none"
         : "drop-shadow(" +
-          side * (hit * 3 + drop * 6) +
+          side * (Math.round((hit * 3 + drop * 6) * 4) / 4) +
           "px 0 rgba(" +
           a +
           ",.56)) drop-shadow(" +
-          -side * (drop * 5 + hit * 2) +
+          -side * (Math.round((drop * 5 + hit * 2) * 4) / 4) +
           "px 0 rgba(" +
           b +
           ",.52))";
@@ -4275,35 +4285,54 @@ THE SOFTWARE.
     }
     css.textContent +=
       "#prism .prism-wake{position:absolute;inset:0;pointer-events:none;color:transparent;opacity:0;white-space:nowrap;text-shadow:none;letter-spacing:inherit}#prism:is([data-edit=helix],[data-edit=shatter],[data-edit=slipstream]) canvas:not(.light){opacity:.98}#prism:is([data-edit=helix],[data-edit=shatter],[data-edit=slipstream]) .light{opacity:.65}";
-    // Count distinct display intervals with an actual canvas commit, including worker frames.
+    // Pace against animation timestamps. Keep fractional intervals across refresh rates.
+    function frameDeadline(stamp, deadline, cap) {
+      const step = 1000 / cap;
+      if (stamp + 0.3 < deadline) return deadline;
+      return (deadline === 0 || stamp - deadline >= step ? stamp : deadline) + step;
+    }
+    const rates = [30, 60, 90, 120, 144, 165, 180, 240];
+    const savedRate = Number(localStorage.getItem("prism-fps-cap"));
+    let cap = rates.includes(savedRate) ? savedRate : 240,
+      deadline = 0,
+      callbacks = 0;
     const fpsLabel = document.createElement("div");
     fpsLabel.className = "prism-fps";
     fpsLabel.textContent = "— FPS";
     el.append(fpsLabel);
-    let painted = false,
+    let hostPeak = 0,
+      painted = false,
       sampleStart = 0,
       samples = 0,
       low = 0,
       highRate = 0;
+    // Count distinct display intervals with an actual canvas commit, including worker frames.
     function measureFrames(now) {
       if (!sampleStart || document.hidden || now - sampleStart > 1800) {
         sampleStart = now;
-        samples = low = highRate = 0;
+        hostPeak = 0;
+        callbacks = samples = low = highRate = 0;
         painted = false;
         return;
       }
+      callbacks++;
       if (painted) samples++;
       painted = false;
       const elapsed = now - sampleStart;
       if (elapsed < 1000) return;
       const fps = Math.round((samples * 1000) / elapsed);
-      if (dev.checked) fpsLabel.textContent = fps + " FPS";
+      const host = Math.round((callbacks * 1000) / elapsed);
+      callbacks = 0;
+      if (dev.checked) fpsLabel.textContent = fps + " FPS · Host " + host + " · Cap " + cap;
       sampleStart = now;
       samples = 0;
-      low = fps < 59 ? low + 1 : 0;
-      highRate = fps >= 60 ? highRate + 1 : 0;
-      if (low >= 2 || (low && fps < 45)) {
-        quality = Math.max(0.55, quality - 0.1);
+      // Remember brief throughput dips without permanently targeting a previous display.
+      hostPeak = Math.max(host, hostPeak * 0.84);
+      const target = Math.min(cap, Math.max(60, hostPeak));
+      low = fps < target * 0.93 ? low + 1 : 0;
+      highRate = fps >= target * 0.985 ? highRate + 1 : 0;
+      if (low >= 2 || (low && fps < target * 0.8)) {
+        quality = Math.max(0.55, quality - (fps < target * 0.68 ? 0.16 : 0.08));
         low = 0;
       } else if (highRate >= 12) {
         quality = Math.min(1, quality + 0.05);
@@ -4318,9 +4347,13 @@ THE SOFTWARE.
     let coverKick = 0,
       lastPunch = 0,
       lastImpact = 0;
-    function render() {
+    function render(stamp = performance.now()) {
       if (el.hidden) return;
       frame = requestAnimationFrame(render);
+      measureFrames(stamp);
+      const next = frameDeadline(stamp, deadline, cap);
+      if (next === deadline) return;
+      deadline = next;
       try {
         renderFrame();
         failures = 0;
@@ -4367,7 +4400,7 @@ THE SOFTWARE.
         h = innerHeight,
         t = playTime;
       if (!w || !h) return;
-      measureFrames(now);
+
       // The visual clock coasts across a pause. Cues and beat positions still use Spotify time.
       if (visualTrack !== uri) {
         visualTrack = uri;
@@ -4412,7 +4445,7 @@ THE SOFTWARE.
       const name = live ? "LIVE AUDIO" : beats.length ? "BEAT GRID" : "AMBIENT";
       if (signal.textContent !== name) signal.textContent = name;
       signal.classList.toggle("live", live);
-      signal.style.setProperty("--pulse", 0.2 + 0.8 * bass);
+      if (dev.checked) signal.style.setProperty("--pulse", (0.2 + 0.8 * bass).toFixed(2));
       controls(playing, t, now);
       if (theme === "newyear" && dialSecond !== Math.floor(Date.now() / 1000)) {
         dialSecond = Math.floor(Date.now() / 1000);
@@ -4588,6 +4621,27 @@ THE SOFTWARE.
           : null;
       if (!panel.hidden && !e.target.closest(".prefs,.options")) menu(false);
     });
+    const capRow = document.createElement("label");
+    capRow.className = "cap-row";
+    capRow.textContent = "FPS cap";
+    const capPicker = document.createElement("select");
+    capPicker.setAttribute("aria-label", "FPS cap");
+    for (const rate of rates) {
+      const option = document.createElement("option");
+      option.value = String(rate);
+      option.textContent = rate + " FPS";
+      capPicker.append(option);
+    }
+    capPicker.value = String(cap);
+    capPicker.onchange = () => {
+      cap = Number(capPicker.value);
+      deadline = sampleStart = 0;
+      localStorage.setItem("prism-fps-cap", String(cap));
+      capPicker.blur();
+      wake();
+    };
+    capRow.append(capPicker);
+    panel.append(capRow);
     function refreshDev() {
       el.classList.toggle("developer", dev.checked);
     }
@@ -4670,7 +4724,7 @@ THE SOFTWARE.
         transport = id;
         icon(buttons[1], id, playing ? "Pause" : "Play");
       }
-      if (now - lastUI < 75) return;
+      if (now - lastUI < 75 || (el.classList.contains("idle") && now - lastUI < 500)) return;
       lastUI = now;
       const length = durationMs() || 0;
       if (!dragging) {
@@ -4722,6 +4776,7 @@ THE SOFTWARE.
         return;
       }
       el.hidden = false;
+      deadline = 0;
       sampleStart = 0;
       fpsLabel.textContent = "— FPS";
       painter.start();
@@ -4899,7 +4954,7 @@ THE SOFTWARE.
           item.action.disabled =
             !canInstall && !(item === settings && ["current", "offline"].includes(state));
           item.label.textContent =
-            (item === settings && !version ? "Prism 16.17 · " : "") +
+            (item === settings && !version ? "Prism 16.18 · " : "") +
             labels[state] +
             (canInstall && item !== bar ? " " + version : "");
         }

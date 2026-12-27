@@ -160,3 +160,24 @@ require("node:test")("Auto adopts Sleeve on resume and keeps cutting even withou
   for (let i = 16; i < 140; i++) looks.add(frame(0.1 + i / 10));
   assert.ok(looks.size >= 3);
 });
+require("node:test")("FPS pacing respects each cap and slower displays without catch-up bursts", () => {
+  const gate = new Function(
+    src.slice(
+      src.indexOf("function frameDeadline("),
+      src.indexOf("const rates =", src.indexOf("function frameDeadline(")),
+    ) + ";return frameDeadline",
+  )();
+  for (const host of [60, 120, 144, 240, 360]) {
+    for (const cap of [30, 60, 90, 120, 144, 165, 180, 240]) {
+      let next = 0,
+        frames = 0;
+      for (let i = 0; i < host * 3; i++) {
+        const deadline = gate(100 + (i * 1000) / host, next, cap);
+        if (deadline !== next) frames++;
+        next = deadline;
+      }
+      assert.ok(Math.abs(frames - 3 * Math.min(host, cap)) <= 1, [host, cap, frames].join("/"));
+      assert.equal(gate(6000, next, cap), 6000 + 1000 / cap);
+    }
+  }
+});

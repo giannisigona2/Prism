@@ -1,7 +1,7 @@
 <p align="center"><img src="../PrismFiles/assets/prism.svg" width="90" alt="Prism"></p>
 <h1 align="center">Prism</h1>
 <p align="center">Fullscreen Spotify visuals that move with the beat. Word-synced effects for Spicetify.</p>
-<p align="center"><a href="https://github.com/giannisigona2/Prism/releases/download/v16.17/Prism-16.17.zip"><strong>Download Prism 16.17 for Windows x64</strong></a></p>
+<p align="center"><a href="https://github.com/giannisigona2/Prism/releases/download/v16.18/Prism-16.18.zip"><strong>Download Prism 16.18 for Windows x64</strong></a></p>
 
 | Prism | Christmas | New Year’s Eve |
 | :---: | :---: | :---: |
@@ -13,7 +13,7 @@
 2. Extract the ZIP and run **Setup.bat**. Setup handles Spicetify and keeps existing Prism settings and lyrics.
 3. Open Spotify and click **Prism** in the playback bar. Click **↺** on **Look** to return to Auto.
 
-**New in 16.17** · Smoother Auto resume and a developer FPS counter. Tap or Space to play/pause. ↑ / ↓ volume ±5%. ← / → seek 10s.
+**New in 16.18** · Adjustable FPS cap up to 240 and subtle pause animation. Tap or Space to play/pause. ↑ / ↓ volume ±5%. ← / → seek 10s.
 
 <details>
 <summary>Privacy, startup and removal</summary>
