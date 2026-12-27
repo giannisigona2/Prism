@@ -153,9 +153,9 @@
 
 `;
     css.textContent +=
-      '\n#prism{--kick:0;--blast:0}\n#prism .mist{opacity:.28;transform:scale(calc(1 + var(--blast)*.14))}\n#prism.computer canvas{opacity:.79}\n#prism .desk .panel{background:#0a0b13e8;box-shadow:inset 0 1px #ffffff26,0 28px 74px #0009}\n#prism .desk[data-shot="0"] .terminal{font-size:clamp(32px,6vw,124px)}\n#prism .desk[data-shot="0"] .panel{background:none;box-shadow:none}\n#prism .desk[data-shot="2"] .terminal{font-size:clamp(30px,5vw,105px);letter-spacing:-.06em}\n#prism .desk .disc:before{transform:translateX(calc(var(--kick)*3vw))}\n#prism .halo{display:none;position:absolute;height:64vmin;width:64vmin;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-12deg) scale(calc(.95 + var(--kick)*.105));background:var(--art) center/cover;border:1px solid #ffffff55;box-shadow:0 0 90px rgba(var(--ink),.45);pointer-events:none}\n#prism[data-edit=orbit] .halo,#prism[data-edit=poster] .halo{display:block}\n#prism[data-edit=orbit] .halo{border-radius:50%;opacity:.67;box-shadow:0 0 0 1.3vmin #09091388,0 0 0 1.45vmin rgba(var(--ice),.6),0 0 0 5vmin #0003,0 0 0 5.12vmin #fff5,0 0 110px rgba(var(--ink),.8)}\n#prism[data-edit=orbit] .halo:after{content:\'\';position:absolute;inset:-4vmin;border:1vmin dashed rgba(var(--ice),.58);border-radius:50%;transform:rotate(var(--turn))}\n#prism[data-edit=poster] .halo{filter:grayscale(.84) contrast(1.2);opacity:.74}\n#prism[data-edit=poster] .hero{font-family:Impact,"Arial Black",sans-serif;letter-spacing:.01em;font-style:italic}\n#prism:is([data-edit=echo],[data-edit=supernova]) .hero:before,#prism:is([data-edit=echo],[data-edit=supernova]) .hero:after{content:attr(data-echo);position:absolute;inset:0;pointer-events:none;color:transparent;-webkit-text-stroke:1.6px rgba(var(--ice),.74);text-shadow:none;transform:translateY(-94%) skewX(-9deg);opacity:.55}\n#prism:is([data-edit=echo],[data-edit=supernova]) .hero:after{transform:translateY(94%) skewX(-9deg);-webkit-text-stroke-color:rgb(var(--ink))}\n#prism .phrase .hero:before,#prism .phrase .hero:after{display:none}\n#prism:is([data-edit=echo],[data-edit=supernova],[data-edit=poster],[data-edit=orbit]) .ghost{display:none}\n#prism[data-edit=supernova] .hero{color:white;text-shadow:0 4px rgb(var(--ice)),0 9px #171023,0 12px 36px #000,0 0 64px rgb(var(--ink))}\n#prism .caption,#prism.computer .caption{top:auto;bottom:14%;left:8%;right:8%;font:650 clamp(18px,1.65vw,36px)/1.26 "Segoe UI";color:#fffd;pointer-events:none;text-shadow:0 2px 6px black,0 0 12px black}\n#prism .caption .current{color:white;background:rgba(var(--ink),.55);border-radius:.25em;box-shadow:0 0 0 .09em rgba(var(--ink),.55);border:0}\n#prism .down{top:72%}\n#prism footer button:nth-child(5){border-color:rgba(var(--ice),.65);min-width:134px}\n#prism .ghost{opacity:.2}\n#prism .desk .diff{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n#prism .desk .arrows{pointer-events:none}\n@media(max-height:700px){#prism footer{bottom:2%}#prism .caption{bottom:16%}}\n\n';
+      '\n#prism{--kick:0;--blast:0}\n#prism .mist{opacity:.28;transform:scale(calc(1 + var(--blast)*.14))}\n#prism.computer canvas{opacity:.79}\n#prism .desk .panel{background:#0a0b13e8;box-shadow:inset 0 1px #ffffff26,0 28px 74px #0009}\n#prism .desk[data-shot="0"] .terminal{font-size:clamp(32px,6vw,124px)}\n#prism .desk[data-shot="0"] .panel{background:none;box-shadow:none}\n#prism .desk[data-shot="2"] .terminal{font-size:clamp(30px,5vw,105px);letter-spacing:-.06em}\n#prism .desk .disc:before{transform:translateX(calc(var(--kick)*3vw))}\n#prism .halo,#prism .rest-art{display:none;position:absolute;height:64vmin;width:64vmin;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-12deg) scale(calc(.95 + var(--kick)*.105));background:var(--art) center/cover;border:1px solid #ffffff55;box-shadow:0 0 90px rgba(var(--ink),.45);pointer-events:none}\n#prism[data-edit=orbit] .halo,#prism[data-edit=poster] .halo{display:block}\n#prism[data-edit=orbit] .halo{border-radius:50%;opacity:.67;box-shadow:0 0 0 1.3vmin #09091388,0 0 0 1.45vmin rgba(var(--ice),.6),0 0 0 5vmin #0003,0 0 0 5.12vmin #fff5,0 0 110px rgba(var(--ink),.8)}\n#prism[data-edit=orbit] .halo:after{content:\'\';position:absolute;inset:-4vmin;border:1vmin dashed rgba(var(--ice),.58);border-radius:50%;transform:rotate(var(--turn))}\n#prism[data-edit=poster] .halo{filter:grayscale(.84) contrast(1.2);opacity:.74}\n#prism[data-edit=poster] .hero{font-family:Impact,"Arial Black",sans-serif;letter-spacing:.01em;font-style:italic}\n#prism:is([data-edit=echo],[data-edit=supernova]) .hero:before,#prism:is([data-edit=echo],[data-edit=supernova]) .hero:after{content:attr(data-echo);position:absolute;inset:0;pointer-events:none;color:transparent;-webkit-text-stroke:1.6px rgba(var(--ice),.74);text-shadow:none;transform:translateY(-94%) skewX(-9deg);opacity:.55}\n#prism:is([data-edit=echo],[data-edit=supernova]) .hero:after{transform:translateY(94%) skewX(-9deg);-webkit-text-stroke-color:rgb(var(--ink))}\n#prism .phrase .hero:before,#prism .phrase .hero:after{display:none}\n#prism:is([data-edit=echo],[data-edit=supernova],[data-edit=poster],[data-edit=orbit]) .ghost{display:none}\n#prism[data-edit=supernova] .hero{color:white;text-shadow:0 4px rgb(var(--ice)),0 9px #171023,0 12px 36px #000,0 0 64px rgb(var(--ink))}\n#prism .caption,#prism.computer .caption{top:auto;bottom:14%;left:8%;right:8%;font:650 clamp(18px,1.65vw,36px)/1.26 "Segoe UI";color:#fffd;pointer-events:none;text-shadow:0 2px 6px black,0 0 12px black}\n#prism .caption .current{color:white;background:rgba(var(--ink),.55);border-radius:.25em;box-shadow:0 0 0 .09em rgba(var(--ink),.55);border:0}\n#prism .down{top:72%}\n#prism footer button:nth-child(5){border-color:rgba(var(--ice),.65);min-width:134px}\n#prism .ghost{opacity:.2}\n#prism .desk .diff{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n#prism .desk .arrows{pointer-events:none}\n@media(max-height:700px){#prism footer{bottom:2%}#prism .caption{bottom:16%}}\n\n';
     css.textContent +=
-      '\n#prism .light{opacity:.91;background:none}\n#prism canvas:not(.light){opacity:.58;mix-blend-mode:screen}\n#prism .scene{isolation:isolate}\n#prism .scene:before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at center,#0009 0%,transparent 62%)}\n#prism .ghost{display:none}\n#prism .hero{letter-spacing:-.042em;text-shadow:0 .025em .05em #0006,0 .045em 0 rgba(var(--ink),.42),0 15px 42px #0009}\n#prism .halo{display:none}\n#prism .caption,#prism.computer .caption{bottom:15%;font:650 clamp(16px,1.8vw,35px)/1.45 "Segoe UI",sans-serif;color:#ffffffa8;left:10%;right:10%;text-shadow:0 2px 8px #000,0 0 25px #000}\n#prism .caption .current{color:white;background:none;box-shadow:none;border-bottom:3px solid rgb(var(--ice));border-radius:0;text-shadow:0 0 22px rgba(var(--ice),.9)}\n#prism .caption span{transition:color .1s}\n#prism .caption.waiting{bottom:39%;font-size:clamp(22px,4.5vw,86px);font-weight:800;color:white;line-height:1.05}\n#prism .deck{pointer-events:none;position:absolute;inset:0;isolation:isolate;overflow:hidden}\n#prism .deck i{position:absolute;inset:0;background:var(--art) center/cover;opacity:0;will-change:transform}\n#prism[data-edit=parallax] .deck i{opacity:.68;filter:grayscale(.65) contrast(1.32);clip-path:polygon(0 0,26% 0,14% 100%,0 100%)}\n#prism[data-edit=parallax] .deck i:nth-child(2){clip-path:polygon(27% 0,53% 0,41% 100%,15% 100%);opacity:.36}\n#prism[data-edit=parallax] .deck i:nth-child(3){clip-path:polygon(54% 0,80% 0,68% 100%,42% 100%);opacity:.43}\n#prism[data-edit=parallax] .deck i:nth-child(4){clip-path:polygon(81% 0,100% 0,100% 100%,69% 100%)}\n#prism[data-edit=sleeve] .halo{display:block;border-radius:4px;width:32vw;height:32vw;left:25%;box-shadow:0 30px 90px #0009,1em 1em rgba(var(--ink),.48),2em 2em rgba(var(--ice),.18)}\n#prism[data-edit=sleeve] .scene{left:42%;right:2%}\n#prism[data-edit=sleeve] .line{transform-origin:center}\n#prism[data-edit=sleeve] .hero{font-style:italic;color:white}\n#prism[data-edit=sleeve] .caption{left:46%;right:5%;bottom:21%;text-align:center}\n#prism[data-edit=sleeve] .caption.waiting{bottom:42%;font-size:3.4vw}\n#prism[data-edit=echo] .hero{font-family:Impact,"Arial Black";font-style:italic}\n#prism[data-edit=fold] .hero{color:rgb(var(--ice));font-family:Impact,"Arial Black";letter-spacing:.015em}\n#prism[data-edit=poster] .halo{width:51vmin;height:64vmin;filter:grayscale(1) contrast(1.22);border:10px solid #f4f3ea;transform:translate(-50%,-50%) rotate(9deg)}\n#prism[data-edit=poster] .hero{font-family:Georgia,serif;font-style:italic;font-weight:800;letter-spacing:-.075em}\n#prism[data-edit=orbit] .halo{height:51vmin;width:51vmin}\n#prism[data-edit=supernova] canvas:not(.light){opacity:.94}\n#prism[data-edit=supernova] .hero{font-family:Impact,"Arial Black";letter-spacing:.015em}\n#prism .shutter{position:absolute;inset:0;pointer-events:none;z-index:2;opacity:0;background:linear-gradient(114deg,transparent 15%,rgba(var(--ink),.83) 38%,rgba(var(--ice),.8) 42%,#080814 43%,#080814 68%,transparent 69%);mix-blend-mode:screen}\n#prism footer{width:max-content;max-width:95%;margin:auto;left:0;right:0;background:#060912a6;border-radius:40px;backdrop-filter:blur(22px);padding:7px;border:1px solid #ffffff26}\n#prism footer button{background:transparent;border:1px solid transparent}\n#prism footer button:nth-child(2){background:white;color:#0d0d18}\n#prism header .mode{color:rgb(var(--ice));background:#0809119c}\n#prism .guide{position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 10vw #0006}\n#prism .guide:before,#prism .guide:after{content:\'\';position:absolute;left:4%;right:4%;height:1px;background:linear-gradient(90deg,transparent,rgba(var(--ice),.55),transparent);opacity:.38}\n#prism .guide:before{top:3%}#prism .guide:after{bottom:3%}\n#prism .line.phrase{width:75vw}\n#prism[data-edit=sleeve] .line.phrase{width:47vw}\n#prism .hero:empty:before,#prism .hero:empty:after{display:none}\n#prism[data-edit=supernova] .hero:before,#prism[data-edit=supernova] .hero:after{opacity:.36}\n\n#prism:is([data-edit=supernova],[data-edit=echo]) .hero:after{transform:translateY(79%) skewX(-8deg) scale(.81);opacity:.31}\n#prism:is([data-edit=supernova],[data-edit=echo]) .hero:before{transform:translateY(-79%) skewX(-8deg) scale(.81);opacity:.31}\n#prism .caption:not(.waiting){background:linear-gradient(90deg,transparent,#04040a5e 32%,#04040a5e 68%,transparent);padding:.18em .65em;border-radius:2em}\n#prism .caption.waiting{font-size:clamp(20px,3.2vw,62px);max-height:38vh;overflow:hidden;line-height:1.18}\n#prism .hero:empty,#prism .tail:empty{visibility:hidden}\n#prism header{z-index:4}\n@media(max-width:960px){#prism footer{gap:1px}#prism footer button{font-size:12px;padding:9px}#prism footer span{margin-left:4px}#prism .caption{bottom:19%}}\n';
+      '\n#prism .light{opacity:.91;background:none}\n#prism canvas:not(.light){opacity:.58;mix-blend-mode:screen}\n#prism .scene{isolation:isolate}\n#prism .scene:before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at center,#0009 0%,transparent 62%)}\n#prism .ghost{display:none}\n#prism .hero{letter-spacing:-.042em;text-shadow:0 .025em .05em #0006,0 .045em 0 rgba(var(--ink),.42),0 15px 42px #0009}\n#prism .halo{display:none}\n#prism .caption,#prism.computer .caption{bottom:15%;font:650 clamp(16px,1.8vw,35px)/1.45 "Segoe UI",sans-serif;color:#ffffffa8;left:10%;right:10%;text-shadow:0 2px 8px #000,0 0 25px #000}\n#prism .caption .current{color:white;background:none;box-shadow:none;border-bottom:3px solid rgb(var(--ice));border-radius:0;text-shadow:0 0 22px rgba(var(--ice),.9)}\n#prism .caption span{transition:color .1s}\n#prism .caption.waiting{bottom:39%;font-size:clamp(22px,4.5vw,86px);font-weight:800;color:white;line-height:1.05}\n#prism .deck{pointer-events:none;position:absolute;inset:0;isolation:isolate;overflow:hidden}\n#prism .deck i{position:absolute;inset:0;background:var(--art) center/cover;opacity:0;will-change:transform}\n#prism[data-edit=parallax] .deck i{opacity:.68;filter:grayscale(.65) contrast(1.32);clip-path:polygon(0 0,26% 0,14% 100%,0 100%)}\n#prism[data-edit=parallax] .deck i:nth-child(2){clip-path:polygon(27% 0,53% 0,41% 100%,15% 100%);opacity:.36}\n#prism[data-edit=parallax] .deck i:nth-child(3){clip-path:polygon(54% 0,80% 0,68% 100%,42% 100%);opacity:.43}\n#prism[data-edit=parallax] .deck i:nth-child(4){clip-path:polygon(81% 0,100% 0,100% 100%,69% 100%)}\n#prism[data-edit=sleeve] .halo,#prism .rest-art{display:block;border-radius:4px;width:32vw;height:32vw;left:25%;box-shadow:0 30px 90px #0009,1em 1em rgba(var(--ink),.48),2em 2em rgba(var(--ice),.18)}\n#prism[data-edit=sleeve] .scene{left:42%;right:2%}\n#prism[data-edit=sleeve] .line{transform-origin:center}\n#prism[data-edit=sleeve] .hero{font-style:italic;color:white}\n#prism[data-edit=sleeve] .caption{left:46%;right:5%;bottom:21%;text-align:center}\n#prism[data-edit=sleeve] .caption.waiting{bottom:42%;font-size:3.4vw}\n#prism[data-edit=echo] .hero{font-family:Impact,"Arial Black";font-style:italic}\n#prism[data-edit=fold] .hero{color:rgb(var(--ice));font-family:Impact,"Arial Black";letter-spacing:.015em}\n#prism[data-edit=poster] .halo{width:51vmin;height:64vmin;filter:grayscale(1) contrast(1.22);border:10px solid #f4f3ea;transform:translate(-50%,-50%) rotate(9deg)}\n#prism[data-edit=poster] .hero{font-family:Georgia,serif;font-style:italic;font-weight:800;letter-spacing:-.075em}\n#prism[data-edit=orbit] .halo{height:51vmin;width:51vmin}\n#prism[data-edit=supernova] canvas:not(.light){opacity:.94}\n#prism[data-edit=supernova] .hero{font-family:Impact,"Arial Black";letter-spacing:.015em}\n#prism .shutter{position:absolute;inset:0;pointer-events:none;z-index:2;opacity:0;background:linear-gradient(114deg,transparent 15%,rgba(var(--ink),.83) 38%,rgba(var(--ice),.8) 42%,#080814 43%,#080814 68%,transparent 69%);mix-blend-mode:screen}\n#prism footer{width:max-content;max-width:95%;margin:auto;left:0;right:0;background:#060912a6;border-radius:40px;backdrop-filter:blur(22px);padding:7px;border:1px solid #ffffff26}\n#prism footer button{background:transparent;border:1px solid transparent}\n#prism footer button:nth-child(2){background:white;color:#0d0d18}\n#prism header .mode{color:rgb(var(--ice));background:#0809119c}\n#prism .guide{position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 10vw #0006}\n#prism .guide:before,#prism .guide:after{content:\'\';position:absolute;left:4%;right:4%;height:1px;background:linear-gradient(90deg,transparent,rgba(var(--ice),.55),transparent);opacity:.38}\n#prism .guide:before{top:3%}#prism .guide:after{bottom:3%}\n#prism .line.phrase{width:75vw}\n#prism[data-edit=sleeve] .line.phrase{width:47vw}\n#prism .hero:empty:before,#prism .hero:empty:after{display:none}\n#prism[data-edit=supernova] .hero:before,#prism[data-edit=supernova] .hero:after{opacity:.36}\n\n#prism:is([data-edit=supernova],[data-edit=echo]) .hero:after{transform:translateY(79%) skewX(-8deg) scale(.81);opacity:.31}\n#prism:is([data-edit=supernova],[data-edit=echo]) .hero:before{transform:translateY(-79%) skewX(-8deg) scale(.81);opacity:.31}\n#prism .caption:not(.waiting){background:linear-gradient(90deg,transparent,#04040a5e 32%,#04040a5e 68%,transparent);padding:.18em .65em;border-radius:2em}\n#prism .caption.waiting{font-size:clamp(20px,3.2vw,62px);max-height:38vh;overflow:hidden;line-height:1.18}\n#prism .hero:empty,#prism .tail:empty{visibility:hidden}\n#prism header{z-index:4}\n@media(max-width:960px){#prism footer{gap:1px}#prism footer button{font-size:12px;padding:9px}#prism footer span{margin-left:4px}#prism .caption{bottom:19%}}\n';
     document.head.append(css);
     const el = document.createElement("div");
     el.id = "prism";
@@ -301,7 +301,8 @@
       if (art) colors(key, art, url, revision);
       else palette("#59ceff", "#9b56ff");
       restTitle.textContent = title;
-      restArtist.textContent = m.artist_name || "";
+      restTitle.style.fontSize =
+        "min(10vh, " + Math.min(5.8, 34 / Math.sqrt(Math.max(1, title.length))) + "vw)";
       restArt.classList.toggle("empty", !url);
       data(key, {
         title,
@@ -3773,15 +3774,17 @@ THE SOFTWARE.
     el.insertBefore(cover, stage);
 
     // created by prism.macroworks.co.uk
-    // A single composited layer keeps the current edit intact under the sleeve.
+    // Share the Sleeve artwork and wave renderer without moving the playback camera.
     const rest = document.createElement("div");
     rest.className = "prism-rest";
     rest.setAttribute("aria-hidden", "true");
     rest.innerHTML =
-      '<div class="rest-stack"><div class="rest-art"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 4v12a4 4 0 1 0 2 3V8l8-2V2Z"/></svg><i></i></div><div class="rest-title"></div><div class="rest-artist"></div></div>';
+      '<div class="rest-art"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 4v12a4 4 0 1 0 2 3V8l8-2V2Z"/></svg></div><div class="rest-stack"><div class="rest-title"></div><div class="rest-bars"><i></i><i></i></div></div>';
     el.append(rest);
+    rest.addEventListener("transitionend", (e) => {
+      if (e.target === rest && !resting) el.classList.remove("from-rest");
+    });
     const restTitle = rest.querySelector(".rest-title"),
-      restArtist = rest.querySelector(".rest-artist"),
       restArt = rest.querySelector(".rest-art");
     let pausedAt = null,
       resting = false;
@@ -3825,19 +3828,30 @@ THE SOFTWARE.
 #prism .look-dock .look{padding-right:38px!important}
 #prism .look-dock .auto-reset{position:absolute;right:5px;top:50%;transform:translateY(-50%);display:grid;place-items:center;border:1px solid #ffffff33;background:rgba(var(--ice),.14);border-radius:50%;padding:0!important;height:25px;width:25px;min-width:0;color:rgb(var(--ice));transition:background .16s}
 
-#prism .prism-rest{position:absolute;inset:0;z-index:2;pointer-events:none;display:grid;place-items:center;opacity:0;visibility:hidden;transition:opacity .18s ease-out,visibility 0s .18s;background:radial-gradient(ellipse at 35% 23%,rgba(var(--ice),.24),transparent 57%),radial-gradient(ellipse at 74% 74%,rgba(var(--ink),.34),transparent 62%),#090910}
+#prism .prism-rest{position:absolute;inset:0;z-index:2;pointer-events:none;opacity:0;visibility:hidden;transition:opacity .18s ease-out,visibility 0s .18s}
 #prism .prism-rest.visible{visibility:visible;opacity:1;transition:opacity .48s ease-in-out}
-#prism .rest-stack{text-align:center;width:84vw;transform:translateY(1.6vh) scale(.965);transition:transform .2s ease-out;color:white}
-#prism .visible .rest-stack{transform:none;transition:transform .58s cubic-bezier(.22,.8,.28,1)}
-#prism .rest-art{position:relative;margin:0 auto 3.6vh;width:min(46vh,66vw);aspect-ratio:1;border-radius:2.3vh;background:var(--art) center/cover no-repeat,linear-gradient(140deg,rgb(var(--ink)),#0d1022);box-shadow:inset 0 0 0 1px #ffffff33,0 2vh 6vh #0008,0 0 10vh rgba(var(--ink),.35);display:grid;place-items:center}
+#prism.from-rest :is(.scene,.caption,.halo,.deck,.guide,.shutter,.ghost){transition:opacity .18s ease-out}
+#prism.at-rest :is(.scene,.caption,.halo,.deck,.guide,.shutter,.ghost){opacity:0!important;transition:opacity .34s ease-in}
+#prism .rest-stack{position:absolute;left:45%;right:5%;top:50%;transform:translateY(-50%);text-align:center;color:white}
+#prism .rest-title{font:italic 1000 5.8vw/1.03 "Arial Black",Arial,sans-serif;letter-spacing:-.05em;text-transform:uppercase;text-wrap:balance;overflow-wrap:anywhere;text-shadow:0 .045em rgb(var(--ink)),0 .08em .22em #0008,0 0 .46em rgba(var(--ice),.36);display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;padding:.12em}
+#prism .rest-bars{display:flex;justify-content:center;gap:1.15vmin;margin-top:3.6vmin;transform:skewX(-10deg)}
+#prism .rest-bars i{width:1.45vmin;height:5.6vmin;border-radius:.35vmin;background:linear-gradient(155deg,white -28%,rgb(var(--ice)) 44%,rgb(var(--ink)) 120%);box-shadow:0 .35vmin 0 rgba(var(--ink),.7),0 0 2vmin rgba(var(--ice),.55)}
+#prism .rest-art{width:min(32vw,54vh);height:min(32vw,54vh);--kick:0}
 #prism .rest-art svg{display:none;width:32%;opacity:.72}
+#prism .rest-art.empty{display:grid;place-items:center;background:linear-gradient(140deg,rgb(var(--ink)),#0d1022)}
 #prism .rest-art.empty svg{display:block}
-#prism .rest-art i{position:absolute;right:4%;bottom:4%;width:12%;aspect-ratio:1;border-radius:50%;background:#090916cc;box-shadow:inset 0 0 0 1px #ffffff42}
-#prism .rest-art i:before{content:"";position:absolute;inset:32% 35%;background:linear-gradient(90deg,white 34%,transparent 34% 66%,white 66%)}
-#prism .rest-title,#prism .rest-artist{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2}
-#prism .rest-title{font-size:min(5vh,7vw);font-weight:800;letter-spacing:-.035em}
-#prism .rest-artist{font-size:min(2.5vh,4vw);font-weight:500;color:#ffffffbf;margin-top:.9vh}
-@media(prefers-reduced-motion:reduce){#prism .prism-rest .rest-stack{transform:none;transition:none}}
+@media(prefers-reduced-motion:no-preference){
+#prism .rest-art{animation:prism-drift 13s ease-in-out infinite paused}
+#prism .visible .rest-art{animation-play-state:running}
+@keyframes prism-drift{
+0%,100%{transform:translate(-50%,-50%) perspective(105vmin) rotateZ(-12deg) rotateY(0deg) rotateX(0deg) scale(.95)}
+32%{transform:translate(-49%,-52%) perspective(105vmin) rotateZ(-9deg) rotateY(7deg) rotateX(-4deg) scale(.96)}
+69%{transform:translate(-51%,-49%) perspective(105vmin) rotateZ(-13deg) rotateY(-6deg) rotateX(4deg) scale(.95)}
+}}
+@media(max-aspect-ratio:4/5){
+#prism .rest-art{left:50%;top:34%;width:min(55vw,34vh);height:min(55vw,34vh)}
+#prism .rest-stack{left:7%;right:7%;top:67%}
+}
 #prism .look-dock .auto-reset:hover{background:rgba(var(--ice),.32)}
 #prism .auto-reset:disabled{opacity:.45;cursor:default}
 #prism .auto-reset:focus-visible{outline:2px solid white}
@@ -4232,7 +4246,16 @@ THE SOFTWARE.
         playing = requested && !transportClock.hold;
       if (!playing && !requested && now - prev < 48) return;
       prev = now;
+      const wasResting = resting;
       pauseScreen(requested, now);
+      if (wasResting !== resting) {
+        el.classList.toggle("at-rest", resting);
+        el.classList.toggle("from-rest", !resting);
+        if (lastDraw >= 0 && sceneName !== "sleeve")
+          blendScene({ kind: "float", dir: 1, weight: 0, duration: resting ? 480 : 180 });
+        painter.reset();
+        lastDraw = -1;
+      }
       connect();
       const w = innerWidth,
         h = innerHeight,
@@ -4311,12 +4334,13 @@ THE SOFTWARE.
       });
       cutTo(fx.scene, fx.impact, fx.punch, t, bass, drop, beat?.duration ?? fx.period);
       if (sceneName === "orbit") cover.style.setProperty("--turn", (soft ? 0 : t * 23) + "deg");
-      if (requested || active || lastDraw !== t || last !== a) {
+      if (requested || active || lastDraw !== t || last !== a || (resting && !soft)) {
         last = a;
-        const motionDt = dt;
+        const motionDt = resting ? dt * 0.4 : dt;
+        const background = resting ? "sleeve" : sceneName;
         try {
           const opt = {
-            name: sceneName,
+            name: background,
             key: uri,
             uri,
             t,
@@ -4330,13 +4354,13 @@ THE SOFTWARE.
             b,
             soft,
           };
-          opt.theme = theme;
+          opt.theme = resting ? "prism" : theme;
           opt.playing = playing;
           opt.drop = soft ? 0 : drop;
-          opt.intense = sceneName === "supernova";
+          opt.intense = background === "supernova";
           if (theme === "prism" && now >= paintRetry) {
             try {
-              paint(cw, ch, motionDt, bass, fx.punch, fx.impact, high, soft, sceneName, a, b);
+              paint(cw, ch, motionDt, bass, fx.punch, fx.impact, high, soft, background, a, b);
             } catch {
               paintRetry = now + 3000;
             }
@@ -4524,6 +4548,7 @@ THE SOFTWARE.
         retry = 0;
         el.hidden = true;
         pauseScreen(true, 0);
+        el.classList.remove("at-rest", "from-rest");
         painter.stop();
         camera = origin = null;
         cancelAnimationFrame(frame);
@@ -4562,13 +4587,23 @@ THE SOFTWARE.
         }
         if (
           !el.hidden &&
-          e.code === "Space" &&
-          !e.repeat &&
-          !["BUTTON", "SELECT"].includes(e.target.tagName)
+          !e.altKey &&
+          !e.ctrlKey &&
+          !e.metaKey &&
+          !e.shiftKey &&
+          !e.isComposing &&
+          !e.target?.isContentEditable &&
+          !e.target?.closest?.("select,textarea,input:not([type=range]),[role=textbox]") &&
+          (e.code === "Space" || e.key === " " || e.key === "ArrowLeft" || e.key === "ArrowRight")
         ) {
           e.preventDefault();
-          e.stopPropagation();
-          P.togglePlay();
+          e.stopImmediatePropagation();
+          if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+            const ms = P.getProgress(),
+              end = durationMs();
+            if (Number.isFinite(ms) && end > 0)
+              P.seek(Math.max(0, Math.min(end, ms + (e.key === "ArrowRight" ? 10000 : -10000))));
+          } else if (!e.repeat) P.togglePlay();
           wake();
           return;
         }
@@ -4688,7 +4723,7 @@ THE SOFTWARE.
           item.action.disabled =
             !canInstall && !(item === settings && ["current", "offline"].includes(state));
           item.label.textContent =
-            (item === settings && !version ? "Prism 16.13 · " : "") +
+            (item === settings && !version ? "Prism 16.14 · " : "") +
             labels[state] +
             (canInstall && item !== bar ? " " + version : "");
         }
