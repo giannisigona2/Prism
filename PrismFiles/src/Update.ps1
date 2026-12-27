@@ -1,7 +1,7 @@
 # created by prism.macroworks.co.uk
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-$installed = '15.6'
+$installed = '15.7'
 $installRoot = Split-Path -Parent $PSScriptRoot
 function Get-PrismRelease($release, $current) {
     if ($release.draft -or $release.prerelease -or $release.tag_name -cnotmatch '^v(\d+\.\d+(?:\.\d+)?)$') { return }

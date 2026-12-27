@@ -269,7 +269,6 @@
       echoes.forEach((x) => x.remove());
       echoes = [];
       transportClock = {};
-      lastSample = null;
       sceneName = "";
       sizeKey = "";
       oldRow = oldWord = null;
@@ -277,6 +276,7 @@
       lastDraw = -1;
       stamp = -Infinity;
       levels = {};
+      lastOnset = -Infinity;
       skipEffects = false;
       paintCost = carried = 0;
       prev = performance.now();
@@ -851,6 +851,7 @@
     let sizeKey = "",
       lastDraw = -1,
       active = false;
+    let lastOnset = -Infinity;
     function connect() {
       if (socket || el.hidden || performance.now() < retry) return;
       retry = performance.now() + 3000;
@@ -865,6 +866,8 @@
                 (k) => Number.isFinite(v[k]) && v[k] >= 0 && v[k] <= 1,
               )
             ) {
+              const attack = v.seq != null && levels.seq != null && v.seq !== levels.seq;
+              if (attack) lastOnset = performance.now();
               levels = v;
               stamp = performance.now();
             }
@@ -989,50 +992,169 @@ THE SOFTWARE.
     let reference = null;
     // created by prism.macroworks.co.uk
     function alignment(native, words) {
-      const clean = (x) =>
-        x.text
+      const same = { bad: false, offset: 0 };
+      const pairs = matchStarts(native, words);
+      if (pairs.length < 4) return same;
+      const diffs = pairs.map((p) => p.delta);
+      const offset = median(diffs),
+        size = Math.abs(offset);
+      const stable = diffs.filter((x) => Math.abs(x - offset) < 0.145).length >= 0.78 * diffs.length;
+      const sustained = diffs.some(
+        (_, i) => i >= 3 && diffs.slice(i - 3, i + 1).every((x) => Math.abs(x - offset) > 0.24),
+      );
+      if (stable && !sustained && size <= 5 && words[0].start + offset >= 0) {
+        return pairs.length >= 5 && size >= 0.135 ? { bad: false, offset } : same;
+      }
+      // Follow a changing clock only if adjacent, independent observations agree.
+      // A discontinuity usually indicates a different edit, not a tempo change.
+      if (pairs.length >= 7 && pairs.length >= 0.45 * Math.min(native.length, words.length)) {
+        const knots = pairs.map(({ at }, i) => ({
+          at,
+          delta: median(diffs.slice(Math.max(0, i - 1), i + 2)),
+        }));
+        const coherent = knots.every(({ at, delta }, i) => {
+          if (Math.abs(delta) > 5) return false;
+          if (!i) return true;
+          const prev = knots[i - 1],
+            gap = at - prev.at;
+          return gap > 0 && Math.abs(delta - prev.delta) <= Math.min(0.52, 0.06 + gap * 0.045);
+        });
+        const support = pairs.filter((p, i) => Math.abs(p.delta - knots[i].delta) < 0.18).length;
+        if (
+          coherent &&
+          support >= pairs.length * 0.78 &&
+          words[0].start + knots[0].delta >= 0 &&
+          knots.filter((p) => Math.abs(p.delta) > 0.16).length >= 3
+        ) {
+          return { bad: false, offset: 0, knots };
+        }
+      }
+      // Different verses may have different sub-second offsets. Require three
+      // consecutive anchors to support a section and limit the time-scale change.
+      if (pairs.length >= 8 && Math.max(...diffs.map(Math.abs)) < 0.86) {
+        const knots = [];
+        for (let i = 1; i < pairs.length - 1; i++) {
+          const window = diffs.slice(i - 1, i + 2);
+          if (Math.max(...window) - Math.min(...window) > 0.19) continue;
+          const delta = median(window);
+          knots.push({ at: pairs[i].at, delta: Math.abs(delta) < 0.12 ? 0 : delta });
+        }
+        if (
+          knots.length >= pairs.length * 0.5 &&
+          knots.some((k) => Math.abs(k.delta) > 0.19) &&
+          words[0].start + knots[0].delta >= 0 &&
+          knots.every(
+            (k, i) => !i || Math.abs(k.delta - knots[i - 1].delta) < 0.12 * (k.at - knots[i - 1].at),
+          )
+        ) {
+          return { bad: false, offset: 0, knots };
+        }
+      }
+      const bad = diffs.filter((x) => Math.abs(x) > 0.85).length;
+      const drift = diffs.some(
+        (_, i) => i >= 3 && diffs.slice(i - 3, i + 1).every((x) => Math.abs(x) > 1.2),
+      );
+      return { bad: drift || bad >= Math.max(3, diffs.length * 0.28), offset: 0 };
+    }
+    function median(values) {
+      const a = values.slice().sort((a, b) => a - b),
+        m = a.length >> 1;
+      return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
+    }
+    function tokens(text) {
+      return (
+        String(text || "")
           .normalize("NFKC")
           .toLowerCase()
-          .replace(/[^\p{L}\d]/gu, "");
-      const map = (rows) => {
-        const m = new Map();
-        for (const row of rows) {
-          const key = clean(row);
-          if (key.length < 5 || !Number.isFinite(row.start)) continue;
-          if (!m.has(key)) m.set(key, []);
-          m.get(key).push(row.start);
-        }
-        return m;
-      };
-      const a = map(native),
-        b = map(words),
-        pairs = [];
-      for (const [key, times] of a) {
-        const other = b.get(key);
-        if (!other || other.length !== times.length) continue;
-        times.forEach((t, i) => pairs.push([t, t - other[i]]));
-      }
-      pairs.sort((x, y) => x[0] - y[0]);
-      if (pairs.length < 4) return { bad: false, offset: 0 };
-      const median = (list) => list.slice().sort((x, y) => x - y)[list.length >> 1];
-      const shifts = pairs.map((x) => x[1]),
-        offset = median(shifts);
-      const consistent = shifts.filter((x) => Math.abs(x - offset) < 0.23).length >= 0.8 * shifts.length;
-      if (
-        consistent &&
-        Math.abs(offset) > 0.38 &&
-        Math.abs(offset) <= 5 &&
-        pairs.length >= 6 &&
-        words[0].start + offset >= 0
-      )
-        return { bad: false, offset };
-      const bad = shifts.filter((x) => Math.abs(x) > 0.85).length;
-      const drift = shifts.some(
-        (_, i) => i >= 3 && shifts.slice(i - 3, i + 1).every((x) => Math.abs(x) > 1.2),
+          .replace(/['’]/g, "")
+          .match(/[\p{L}\p{N}]+/gu) || []
       );
-      return { bad: drift || bad >= Math.max(3, shifts.length * 0.28), offset: 0 };
     }
-
+    function matchStarts(native, words) {
+      // Index the first word of every possible phrase, including starts inside merged lines.
+      const index = new Map(),
+        stream = [];
+      for (const row of words) {
+        const keys = tokens(row.text);
+        const slots = row.slots?.length === keys.length ? row.slots : null;
+        for (let j = 0; j < keys.length; j++) {
+          const at = j ? slots?.[j].start : row.start;
+          if (Number.isFinite(at)) {
+            if (!index.has(keys[j])) index.set(keys[j], []);
+            index.get(keys[j]).push({ at, pos: stream.length, row, j });
+          }
+          stream.push(keys[j]);
+        }
+      }
+      // Choose the best ordered sequence across the recording, not the nearest
+      // occurrence one line at a time. Prefix maxima keep this sparse for long tracks.
+      const tree = new Array(stream.length + 1);
+      function better(a, b) {
+        if (!a) return b;
+        if (!b) return a;
+        if (a.score !== b.score) return a.score > b.score ? a : b;
+        return a.error <= b.error ? a : b;
+      }
+      function prefix(n) {
+        let best;
+        for (; n > 0; n -= n & -n) best = better(best, tree[n]);
+        return best;
+      }
+      for (const line of native) {
+        const keys = tokens(line.text);
+        if (!Number.isFinite(line.start) || !keys.length || (keys.length === 1 && keys[0].length < 5))
+          continue;
+        const items = index.get(keys[0]) || [];
+        const possible = [];
+        for (const p of items) {
+          const delta = line.start - p.at,
+            distance = Math.abs(delta);
+          if (distance > 12 && (keys.length < 3 || items.length !== 1)) continue;
+          let n = 1;
+          while (n < keys.length && n < 12 && keys[n] === stream[p.pos + n]) n++;
+          if (n < Math.min(3, keys.length) || (distance > 12 && n < Math.min(keys.length, 12))) continue;
+          const prev = prefix(p.pos);
+          const jump = prev ? Math.abs(prev.pair.delta - delta) : 0;
+          possible.push({
+            pair: { ...p, delta, line },
+            prev,
+            score: (prev?.score || 0) + 4 + Math.min(6, n),
+            error: (prev?.error || 0) + Math.min(6, distance) + Math.min(jump, 4) * 2 + (p.j ? 0.04 : 0),
+          });
+        }
+        // A line can only be consumed once, so insert all its candidates together.
+        for (const item of possible) {
+          for (let i = item.pair.pos + 1; i < tree.length; i += i & -i) tree[i] = better(tree[i], item);
+        }
+      }
+      const pairs = [];
+      for (let node = prefix(stream.length); node; node = node.prev) pairs.push(node.pair);
+      return pairs.reverse();
+    }
+    function retime(rows, { offset, knots }) {
+      if (!knots && !offset) return rows;
+      function move(t) {
+        if (!Number.isFinite(t)) return t;
+        if (!knots) return t + offset;
+        let low = 0,
+          high = knots.length;
+        while (low < high) {
+          const m = (low + high) >> 1;
+          if (knots[m].at <= t) low = m + 1;
+          else high = m;
+        }
+        const a = knots[low - 1],
+          b = knots[low];
+        if (!a || !b) return t + (a || b).delta;
+        return t + a.delta + ((b.delta - a.delta) * (t - a.at)) / (b.at - a.at);
+      }
+      return rows.map((r) => ({
+        ...r,
+        start: move(r.start),
+        end: move(r.end),
+        slots: r.slots?.map((w) => ({ ...w, start: move(w.start), end: move(w.end) })),
+      }));
+    }
     function accept(key, rows, from, rank) {
       if (uri !== key || !rows?.length) return;
       if (from === "Spotify") {
@@ -1048,20 +1170,12 @@ THE SOFTWARE.
           return;
         }
       } else if (reference && rank > 1.5 && rank < 4) {
-        const { bad, offset } = alignment(reference, rows);
-        if (bad) {
+        const check = alignment(reference, rows);
+        if (check.bad) {
           library10.flagMismatch(key);
           return;
         }
-        if (offset) {
-          const move = (t) => (Number.isFinite(t) ? t + offset : t);
-          rows = rows.map((r) => ({
-            ...r,
-            start: move(r.start),
-            end: move(r.end),
-            slots: r.slots?.map((w) => ({ ...w, start: move(w.start), end: move(w.end) })),
-          }));
-        }
+        rows = retime(rows, check);
       }
       if (uri !== key || !rows?.length || rank <= priority) return;
       rows = rows
@@ -1539,7 +1653,7 @@ THE SOFTWARE.
     const depth = makeDepth(cv);
     const arena = makeArena(cv);
     // created by prism.macroworks.co.uk
-    const kinetic = ["ripple", "iris", "braid", "facet", "magnet"];
+    const kinetic = ["ripple", "iris", "aurora", "facet", "magnet"];
     // created by prism.macroworks.co.uk
     function kineticFrame(c, { name, t, bass, hit, impact, a, b, soft, high }) {
       const mode = kinetic.indexOf(name);
@@ -1672,26 +1786,126 @@ THE SOFTWARE.
             stroke(j ? A : white, j ? 0.002 : 0.005, 0.8 - j * 0.16);
           }
         } else if (mode === 2) {
-          // Braid: depth-sorted illuminated strands weave in front of each other.
-          glow(-edge * 0.62, 0.13, 0.68, B, 0.4);
-          glow(edge * 0.62, -0.13, 0.68, A, 0.4);
-          const beads = [];
-          for (let strand = 0; strand < 3; strand++)
-            for (let i = 0; i < 116; i++) {
-              const x = (i / 115 - 0.5) * 2.24 * edge,
-                angle = x * 6.2 + u * 2 + (strand * T) / 3,
-                z = cos(angle);
-              const y = 0.155 * sin(3.6 * x - u) + (0.19 + 0.062 * v) * sin(angle);
-              beads.push({ x, y, z, col: [A, B, white][strand], i });
+          // Aurora. Draw folded ribbons over a star field and mirror the light
+          // in moving slivers below the mountain ridge. Keep the lyrics clear.
+          const horizon = 0.236,
+            yaw = 0.16 * sin(0.28 * u),
+            lift = 0.038 * p;
+          glow(-edge * 0.74, -0.23, 0.56, B, 0.38 + 0.15 * p);
+          glow(edge * 0.75, -0.17, 0.61, A, 0.4 + 0.12 * p);
+          glow(yaw, horizon, 0.64, B, 0.28 + 0.17 * v);
+          for (let i = 0; i < 115; i++) {
+            const x = edge * 2 * (((i * 0.618034 + u * 0.004) % 1) - 0.5),
+              y = -0.5 + 0.65 * ((i * 0.4563) % 1);
+            const size = 0.00065 + 0.0012 * ((i * 0.713) % 1);
+            const twinkle = 0.52 + 0.36 * sin(i + u * 2);
+            c.globalAlpha = twinkle;
+            c.fillStyle = white;
+            c.fillRect(x, y, size, size);
+            if (i % 13 === 0) {
+              c.fillRect(x - 0.004, y, 0.009, 0.0007);
+              c.fillRect(x, y - 0.005, 0.0007, 0.011);
             }
+          }
+          for (let j = 0; j < 3; j++) {
+            const col = j === 1 ? B : A,
+              points = 146;
+            const veil = gradient(0, -0.54, 0, -0.07, "transparent", col, col);
+            const ridge = (x) =>
+              -0.236 +
+              0.056 * j +
+              0.067 * sin(x * 5 + u * 0.83 + j * 2.1) +
+              0.042 * cos(x * 9 - u * 0.64 + j) +
+              lift * cos(x * 7 + j);
+            c.beginPath();
+            for (let i = 0; i <= points; i++) {
+              const k = i / points;
+              const x = edge * (k * 2.4 - 1.2) + 0.085 * sin(k * 24 + j + u * 0.64);
+              const y = ridge(x) + 0.032 * cos(k * 24 + j + u * 0.64);
+              const len = 0.23 + 0.14 * sin(k * 21 + u * 0.95) + 0.08 * v;
+              const alpha =
+                (0.14 + 0.1 * cos(k * 42 - u * 1.6 + j)) * (0.5 + 0.5 * Math.min(1, Math.abs(x) * 3));
+              c.beginPath();
+              c.moveTo(x, y);
+              c.lineTo(x - 0.043 + len * 0.24, y - len);
+              c.lineTo(x + 0.02 + len * 0.24, y - len);
+              c.lineTo(x + 0.024, y);
+              c.closePath();
+              c.fillStyle = veil;
+              c.globalAlpha = alpha * (0.55 + p * 0.45);
+              c.fill();
+              if (i % 3 === 0) {
+                c.beginPath();
+                c.moveTo(x, y);
+                c.lineTo(x + len * 0.24, y - len * 0.83);
+                stroke(white, 0.0008, alpha * 0.5);
+              }
+            }
+            c.beginPath();
+            for (let i = 0; i <= points; i++) {
+              const k = i / points,
+                x = edge * (k * 2.4 - 1.2) + 0.085 * sin(k * 24 + j + u * 0.64);
+              c.lineTo(x, ridge(x) + 0.032 * cos(k * 24 + j + u * 0.64));
+            }
+            stroke(col, 0.018, 0.08);
+            stroke(col, 0.0045, 0.24);
+            stroke(white, 0.001, 0.32 + 0.23 * p);
+          }
+          for (let i = 0; i < 7; i++) {
+            const phase = (i * 0.381 + u * 0.37) % 1,
+              x = edge * (((i * 0.73) % 1) * 2 - 1) + phase * 0.72 - 0.36,
+              y = -0.55 + phase * 0.57;
+            c.beginPath();
+            c.moveTo(x - 0.17, y - 0.135);
+            c.lineTo(x, y);
+            stroke(
+              gradient(x - 0.17, y - 0.135, x, y, "transparent", i % 2 ? A : B, white),
+              0.0017,
+              Math.sin(PI * phase) ** 2 * (0.4 + 0.5 * p),
+            );
+          }
           c.globalCompositeOperation = "source-over";
-          for (const { x, y, z, col, i } of beads.sort((a, b) => a.z - b.z)) {
-            const r = (0.032 + 0.019 * z) * (1 + p * 0.42),
-              shine = Math.max(0, cos(i * 0.36 - u * 5)) ** 10;
-            dot(x, y, r, "#090822", 0.88);
-            dot(x, y, r * 0.94, col, 0.32 + 0.24 * z);
-            dot(x, y - r * 0.52, r * 0.28, col, 0.7);
-            dot(x, y - r * 0.56, r * 0.14, white, 0.28 + 0.7 * shine);
+          for (let i = 0; i < 3; i++) {
+            const peak = (x) => {
+              const q = x + 0.032 * u * (i + 1);
+              return (
+                horizon -
+                0.031 * (3 - i) -
+                (0.05 + (0.18 * Math.abs(x)) / edge) *
+                  (0.53 +
+                    0.21 * cos(q * 10 + i) +
+                    0.17 * sin(21 * q + i) +
+                    0.09 * cos(53 * q) +
+                    0.06 * sin(q * 101))
+              );
+            };
+            c.beginPath();
+            c.moveTo(-edge, horizon);
+            for (let k = 0; k <= 180; k++) {
+              const x = edge * (k / 90 - 1);
+              c.lineTo(x, peak(x));
+            }
+            c.lineTo(edge, horizon);
+            c.closePath();
+            c.fillStyle = gradient(0, -0.13, 0, horizon, i === 1 ? B : A, "#110d2b", "#08081c");
+            c.globalAlpha = 0.65 + 0.16 * i;
+            c.fill();
+          }
+          c.fillStyle = gradient(0, horizon, 0, 0.5, "#161234", "#050719");
+          c.globalAlpha = 1;
+          c.fillRect(-edge, horizon, edge * 2, 0.5 - horizon);
+          c.globalCompositeOperation = "lighter";
+          glow(yaw, horizon, 0.23, A, 0.56 + 0.3 * p);
+          glow(-yaw, horizon, 0.36, B, 0.26);
+          for (let i = 0; i < 210; i++) {
+            const z = ((i * 0.618 + u * 0.29) % 1) ** 2,
+              y = horizon + z * 0.27;
+            const span = 0.026 + z * 0.14;
+            const x = yaw + (edge + 0.08) * sin(i * 63.212) + 0.022 * sin(i + u * 3);
+            c.globalAlpha =
+              (0.04 + 0.18 * p + 0.24 * Math.exp(-10 * Math.abs(x - yaw))) * (1 - 0.72 * z);
+            c.fillStyle = i % 3 === 0 ? white : i % 2 ? A : B;
+            c.fillRect(x - span / 2, y, span, 0.0009 + 0.002 * z);
           }
         } else if (mode === 3) {
           // Facet: a crystalline city seen rushing along an open central valley.
@@ -1781,8 +1995,12 @@ THE SOFTWARE.
               "perspective(500px) rotateY(" + -side * 18 + "deg)",
             ],
             [
-              "translate3d(" + x * 0.46 + "em," + side * 0.46 + "em,0) rotate(" + side * 21 + "deg)",
-              "translateY(" + -side * 0.09 + "em) rotate(" + -side * 4 + "deg)",
+              "perspective(600px) translate3d(" +
+                x * 0.6 +
+                "em," +
+                Math.sin(i * 1.1) * 0.22 +
+                "em,-120px) rotateX(32deg)",
+              "translateY(" + Math.sin(i * 1.1) * -0.06 + "em) scale(1.06)",
             ],
             [
               "perspective(420px) rotateX(" + side * 70 + "deg) skewX(" + side * 29 + "deg)",
@@ -1826,6 +2044,57 @@ THE SOFTWARE.
         lastHit = 0,
         key = "",
         lastSeq;
+      // Fit a beat grid to recent attacks. A fill or an offbeat should not reset
+      // the phase. Require several actual hits and coast for at most two beats.
+      function fit() {
+        let best = 0,
+          pick;
+        const end = times.at(-1);
+        for (let i = times.length - 1; i >= Math.max(3, times.length - 4); i--) {
+          const base = times[i];
+          for (let j = 0; j < i; j++) {
+            const gap = base.t - times[j].t;
+            for (
+              let n = Math.max(2, Math.ceil(gap / 0.96));
+              n <= Math.min(12, Math.floor(gap / 0.295));
+              n++
+            ) {
+              const step = gap / n;
+              if (end.t - base.t > step * 1.35) continue;
+              let score = 0,
+                support = 0,
+                min = 0,
+                max = 0,
+                correction = 0;
+              for (const event of times) {
+                const k = Math.round((event.t - base.t) / step);
+                const error = event.t - base.t - k * step;
+                const accuracy = 1 - Math.abs(error) / Math.min(0.06, step * 0.14);
+                if (accuracy <= 0) continue;
+                support++;
+                correction += error;
+                min = Math.min(min, k);
+                max = Math.max(max, k);
+                score +=
+                  (0.55 + 0.45 * event.power) *
+                  (0.45 + 0.55 * accuracy) *
+                  Math.exp((event.t - end.t) * 0.18);
+              }
+              if (support < 4 || support / (max - min + 1) < 0.55) continue;
+              score *= support / (max - min + 1);
+              if (Math.abs(step - period) < 0.026) score *= 1.1;
+              if (score > best) {
+                best = score;
+                pick = { step, phase: base.t + max * step + correction / support };
+              }
+            }
+          }
+        }
+        if (pick) {
+          period = pick.step;
+          anchor = pick.phase;
+        }
+      }
       return function pulse(id, t, live, level, hit, seq, playing) {
         if (id !== key || t < previous - 0.06 || t - previous > 0.35 || !playing || !live) {
           times = [];
@@ -1840,30 +2109,19 @@ THE SOFTWARE.
         const onset = seq != null ? seq !== lastSeq : hit > 0.28 && hit - lastHit > 0.12;
         lastSeq = seq;
         lastHit = hit;
-        if (onset && t - anchor > 0.16) {
-          if (t - anchor > 1.65) {
+        const age = t - (times.at(-1)?.t ?? -10);
+        if (onset && age > 0.14) {
+          if (age > 1.85) {
             times = [];
             period = 0;
           }
-          times.push(t);
-          if (times.length > 9) times.shift();
-          anchor = t;
-          const gaps = times
-            .slice(1)
-            .map((x, i) => x - times[i])
-            .filter((x) => x > 0.27 && x < 0.99);
-          if (gaps.length >= 3) {
-            const mid = gaps.slice().sort((a, b) => a - b)[gaps.length >> 1];
-            const stable = gaps.filter((x) => Math.abs(x - mid) < 0.052);
-            period =
-              stable.length >= Math.max(3, gaps.length * 0.66)
-                ? stable.reduce((s, x) => s + x, 0) / stable.length
-                : 0;
-          }
+          times.push({ t, power: hit });
+          while (times.length > 18 || t - times[0].t > 6.4) times.shift();
+          if (times.length >= 4) fit();
         }
-        if (!period || level < 0.04 || t - anchor > period * 2.28 || t - anchor < period - 0.01)
+        if (!period || level < 0.04 || t - anchor > period * 2.26 || t - anchor < period - 0.02)
           return 0;
-        return 0.63 * Math.exp(-15 * ((t - anchor + 0.01) % period));
+        return 0.8 * Math.exp(-14 * ((t - anchor + 0.02) % period));
       };
     }
 
@@ -1882,7 +2140,7 @@ THE SOFTWARE.
         "facet",
         "loom",
         "poster",
-        "braid",
+        "aurora",
         "prism",
         "flight",
         "eclipse",
@@ -1987,7 +2245,7 @@ THE SOFTWARE.
         "Shatter",
         "Ripple",
         "Iris",
-        "Braid",
+        "Aurora",
         "Facet",
         "Magnet",
         "Corona",
@@ -3107,49 +3365,39 @@ THE SOFTWARE.
       tail.style.transform =
         "translateZ(-115px) scale(" + (1.22 + 0.39 * energy) + ") rotateZ(" + side * energy * 7 + "deg)";
     }
-    // Estimate small consistent timing errors from independent mid/high attacks.
-    // Do not alter authored word times or move the line boundary.
-    // Re-anchor on the player's transport state, including buffering and seeks.
+    // Use one transport for beats and words. Interpolate only while Spotify's
+    // progress sample is unchanged, never through a pause, seek or buffer event.
     let transportClock = {};
-    let lastSample = null;
-    // Predict only to the next paint. Repeated player samples may be stale for a few frames.
-    function wordPaintTime(raw, now, frameSeconds, running) {
-      if (!running || !Number.isFinite(raw)) {
-        lastSample = null;
-        return raw;
-      }
-      if (!lastSample || lastSample.uri !== uri || lastSample.raw !== raw) {
-        lastSample = { uri, raw, now };
-      }
-      const age = Math.min(48, Math.max(0, now - lastSample.now));
-      const lead = Math.min(12, Math.max(0, frameSeconds * 500));
-      return raw + (age + lead) / 1000;
-    }
     function position(now, playing) {
+      const c = transportClock;
       let state, raw;
       try {
         state = P.origin?._state;
         raw = P.getProgress() / 1000;
       } catch {}
-      if (!Number.isFinite(raw)) raw = transportClock.key === uri ? transportClock.t : 0;
-      raw = Math.max(0, raw);
-      const pos = state?.positionAsOfTimestamp / 1000,
-        stamp = state?.timestamp;
-      const valid =
-        Number.isFinite(pos) && Number.isFinite(stamp) && (!state.item?.uri || state.item.uri === uri);
-      const c = transportClock,
-        changed = c.key !== uri;
-      // Only explicit loading states can hold the transport. A stale timestamp
-      // must not pin the visualizer after the player starts reporting progress.
+      const pos = state?.positionAsOfTimestamp / 1000;
+      const valid = Number.isFinite(pos) && (!state.item?.uri || state.item.uri === uri);
       const hold = valid && (state.isBuffering === true || state.isLoading === true);
-      let t = hold || (!playing && valid) ? Math.max(0, pos) : raw;
-      if (!Number.isFinite(t)) t = changed ? 0 : c.t;
-      if (!changed && Math.abs(t - c.t - (playing ? (now - c.now) / 1000 : 0)) > 0.24) {
-        oldRow = null;
+      const changed = c.key !== uri;
+      if (!Number.isFinite(raw)) raw = valid ? pos : changed ? 0 : c.raw;
+      raw = Math.max(0, raw);
+      const running = playing && !hold;
+      let observed = now,
+        t = hold ? Math.max(0, pos) : raw;
+      if (!changed && running && c.running) {
+        const elapsed = (now - c.now) / 1000;
+        if (raw === c.raw) {
+          observed = c.observed;
+          t = raw + Math.min(0.32, Math.max(0, (now - observed) / 1000));
+        } else if (raw > c.raw && Math.abs(raw - c.t - elapsed) < 0.085) {
+          t = Math.max(c.t, raw);
+        }
+        if (Math.abs(t - c.t - elapsed) > 0.24) oldRow = null;
       }
-      transportClock = { key: uri, t, now, pos, stamp, playing, hold };
+      transportClock = { key: uri, t, raw, now, observed, running, hold };
       return t;
     }
+
     let echoes = [],
       lastBurst = -Infinity;
     function wordWake(now, impact, hit) {
@@ -3270,7 +3518,15 @@ THE SOFTWARE.
       const energy = seg ? Math.min(1, Math.max(0, 1 + seg.loudness_max / 35)) : 0;
       const inferred = predict(uri, t, live, levels.level, levels.hit, levels.seq, playing);
       const v = live
-        ? { ...levels, hit: Math.max(levels.hit, beats.length ? grid * 0.85 : inferred) }
+        ? {
+            ...levels,
+            hit: Math.max(
+              levels.hit,
+              grid * 0.9,
+              inferred,
+              0.71 * Math.exp(-Math.max(0, now - lastOnset) / 78),
+            ),
+          }
         : { hit: grid, level: energy, bass: energy * 0.55, drop: 0, high: grid * 0.6 };
       const { hit, bass, drop, high, level } = playing
         ? v
@@ -3359,11 +3615,13 @@ THE SOFTWARE.
           const fresh = P.getProgress() / 1000;
           if (Number.isFinite(fresh) && fresh >= vocalTime && fresh - vocalTime < 0.25)
             displayTime = fresh;
+          else if (fresh === transportClock.raw)
+            displayTime += Math.min(0.04, (performance.now() - now) / 1000);
         } catch {}
       }
       const forWords =
         badgeRows === lyrics ? badge.dataset.type === "words" : lyrics.some((r) => r.slots?.length);
-      displayTime = wordPaintTime(displayTime, performance.now(), dt, playing && forWords);
+      if (playing && forWords) displayTime += Math.min(0.014, dt * 0.55);
       showWords(displayTime, fx.punch, fx.impact, w, h);
       if (playing && theme === "prism") wordWake(now, fx.impact, fx.punch);
       active = playing;
@@ -3626,6 +3884,12 @@ THE SOFTWARE.
       function apply(e) {
         if (uri !== "spotify:track:" + e.id || !e.rows?.length) return;
         if (e.duration && durationMs() > 0 && Math.abs(durationMs() / 1000 - e.duration) > 2) return;
+        // The refreshed cache can win on timing even with the same provider score.
+        if (e.fresh && priority > 1.5 && priority < 4) {
+          priority = 0;
+          if (reference) accept(uri, reference, "Spotify", 1.5);
+        }
+        e.fresh = false;
         accept(uri, e.rows, e.source, e.rank);
       }
       function local(e) {
@@ -3753,13 +4017,28 @@ THE SOFTWARE.
               status.set(d.id, brief);
               Object.assign(e, {
                 rows,
+                fresh: d.fresh,
                 rank: d.words ? 2 + Math.min(1.9, d.score / 100) : 1.25,
                 source: d.source,
               });
               apply(e);
               if (e.manual && d.final) notify(summary(d));
             } else if (d.op === "empty") {
-              const statusText = d.errors ? "Provider offline" : "No word timing";
+              if (d.conflict) {
+                e.rows = null;
+                if (uri === "spotify:track:" + e.id && priority > 1.5 && priority < 4) {
+                  priority = 0;
+                  lyrics = [];
+                  source = "";
+                  oldRow = null;
+                  if (reference) accept(uri, reference, "Spotify", 1.5);
+                }
+              }
+              const statusText = d.conflict
+                ? "Timing mismatch"
+                : d.errors
+                  ? "Provider offline"
+                  : "No word timing";
               localStorage.setItem("prism-missing:" + d.id, String(Date.now() + 3600000));
               status.set(d.id, { status: statusText });
               if (e.manual)
@@ -3978,6 +4257,8 @@ THE SOFTWARE.
               isrc: e.isrc,
               duration: e.duration || durationMs() / 1000,
               force: true,
+              lr: localStorage.getItem("lyrics-plus:provider:lrclib:on") !== "false",
+              red: localStorage.getItem("lyrics-plus:provider:lrcred:on") !== "false",
               anchors,
             });
           }

@@ -53,53 +53,65 @@ function local(d) {
 }
 async function run(d, send) {
   const id = d.id;
-  let best = read(id);
+  let best = read(id),
+    refreshed = false;
   if (best && d.anchors && alignment(d.anchors, best.rows).bad) {
     // Keep the original cues for recovery but never advertise a rejected recording.
-    write({ ...best, rejected: true });
+    if (latest.get(id) === d) write({ ...best, rejected: true });
     best = null;
   }
   if (best && best.duration && d.duration && Math.abs(best.duration - d.duration) > 2) best = null;
   function show(r, final = false) {
-    send({ ...status(r), op: "result", rows: r.rows, score: r.score, final, token: d.token });
+    send({
+      ...status(r),
+      op: "result",
+      fresh: refreshed,
+      rows: r.rows,
+      score: r.score,
+      final,
+      token: d.token,
+    });
   }
   function take(r) {
-    if (
-      !r ||
-      (best &&
-        best.score >= r.score &&
-        !(r.words && r.source === best.source && best.revision !== 16 && r.score >= best.score))
-    )
-      return;
+    if (!r || (best?.source === "Local LRC" && r.source !== "Local LRC")) return;
+    refreshed = true;
     best = { ...r, id, duration: d.duration, checked: Date.now() };
-    if (latest.get(id) === d) write(best);
-    show(best);
   }
   take(local(d));
+  if (best?.source === "Local LRC") {
+    best.revision = 17;
+    if (latest.get(id) === d) write(best);
+    show(best, true);
+    return;
+  }
   if (best) {
     if (
       !d.force &&
-      best.revision === 16 &&
+      best.revision === 17 &&
       best.duration &&
       Date.now() - best.checked < (best.words && best.done === best.total ? 604800000 : 3600000)
     ) {
       show(best, true);
       return;
     }
-    show(best);
+    if (d.localOnly || !d.anchors) show(best);
   }
   if (d.localOnly) {
     if (!best) send({ id, token: d.token, op: "empty" });
     return;
   }
-  const { errors } = await lookup({ ...d, reference: best }, take);
-  if (best && !errors) {
-    best.revision = 16;
+  const { errors, best: result, conflict } = await lookup({ ...d, reference: best }, take);
+  if (conflict && best && best.source !== "Local LRC") {
+    if (latest.get(id) === d) write({ ...best, rejected: true });
+    best = null;
+  }
+  if (best && result) {
+    best.revision = 17;
     best.checked = Date.now();
     if (latest.get(id) === d) write(best);
   }
   if (best) show(best, true);
-  else send({ id, token: d.token, op: "empty", errors });
+  else send({ id, token: d.token, op: "empty", errors, conflict });
 }
 const server = new WebSocketServer({
   host: "127.0.0.1",

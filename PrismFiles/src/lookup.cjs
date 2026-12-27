@@ -170,7 +170,9 @@ async function lr(x, d) {
         rows = p.synced.map((l) => ({ start: l.startTime / 1000, text: l.text }));
     } catch {}
   if (!rows.length) rows = parseLRC(x.syncedLyrics, d.duration * 1000);
-  return grade(rows, "LRCLIB", d.duration, 1 - Math.abs(d.duration - x.duration) * 0.45);
+  const result = grade(rows, "LRCLIB", d.duration, 1 - Math.abs(d.duration - x.duration) * 0.45);
+  if (result) result.guide = parseLRC(x.syncedLyrics, d.duration * 1000);
+  return result;
 }
 const requests = [];
 async function moreWords(d, prior) {
@@ -212,59 +214,306 @@ function suitable(id, r) {
 
 // created by prism.macroworks.co.uk
 function alignment(native, words) {
-  const clean = (x) =>
-    x.text
+  const same = { bad: false, offset: 0 };
+  const pairs = matchStarts(native, words);
+  if (pairs.length < 4) return same;
+  const diffs = pairs.map((p) => p.delta);
+  const offset = median(diffs),
+    size = Math.abs(offset);
+  const stable = diffs.filter((x) => Math.abs(x - offset) < 0.145).length >= 0.78 * diffs.length;
+  const sustained = diffs.some(
+    (_, i) => i >= 3 && diffs.slice(i - 3, i + 1).every((x) => Math.abs(x - offset) > 0.24),
+  );
+  if (stable && !sustained && size <= 5 && words[0].start + offset >= 0) {
+    return pairs.length >= 5 && size >= 0.135 ? { bad: false, offset } : same;
+  }
+  // Follow a changing clock only if adjacent, independent observations agree.
+  // A discontinuity usually indicates a different edit, not a tempo change.
+  if (pairs.length >= 7 && pairs.length >= 0.45 * Math.min(native.length, words.length)) {
+    const knots = pairs.map(({ at }, i) => ({
+      at,
+      delta: median(diffs.slice(Math.max(0, i - 1), i + 2)),
+    }));
+    const coherent = knots.every(({ at, delta }, i) => {
+      if (Math.abs(delta) > 5) return false;
+      if (!i) return true;
+      const prev = knots[i - 1],
+        gap = at - prev.at;
+      return gap > 0 && Math.abs(delta - prev.delta) <= Math.min(0.52, 0.06 + gap * 0.045);
+    });
+    const support = pairs.filter((p, i) => Math.abs(p.delta - knots[i].delta) < 0.18).length;
+    if (
+      coherent &&
+      support >= pairs.length * 0.78 &&
+      words[0].start + knots[0].delta >= 0 &&
+      knots.filter((p) => Math.abs(p.delta) > 0.16).length >= 3
+    ) {
+      return { bad: false, offset: 0, knots };
+    }
+  }
+  // Different verses may have different sub-second offsets. Require three
+  // consecutive anchors to support a section and limit the time-scale change.
+  if (pairs.length >= 8 && Math.max(...diffs.map(Math.abs)) < 0.86) {
+    const knots = [];
+    for (let i = 1; i < pairs.length - 1; i++) {
+      const window = diffs.slice(i - 1, i + 2);
+      if (Math.max(...window) - Math.min(...window) > 0.19) continue;
+      const delta = median(window);
+      knots.push({ at: pairs[i].at, delta: Math.abs(delta) < 0.12 ? 0 : delta });
+    }
+    if (
+      knots.length >= pairs.length * 0.5 &&
+      knots.some((k) => Math.abs(k.delta) > 0.19) &&
+      words[0].start + knots[0].delta >= 0 &&
+      knots.every(
+        (k, i) => !i || Math.abs(k.delta - knots[i - 1].delta) < 0.12 * (k.at - knots[i - 1].at),
+      )
+    ) {
+      return { bad: false, offset: 0, knots };
+    }
+  }
+  const bad = diffs.filter((x) => Math.abs(x) > 0.85).length;
+  const drift = diffs.some(
+    (_, i) => i >= 3 && diffs.slice(i - 3, i + 1).every((x) => Math.abs(x) > 1.2),
+  );
+  return { bad: drift || bad >= Math.max(3, diffs.length * 0.28), offset: 0 };
+}
+function median(values) {
+  const a = values.slice().sort((a, b) => a - b),
+    m = a.length >> 1;
+  return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
+}
+function tokens(text) {
+  return (
+    String(text || "")
       .normalize("NFKC")
       .toLowerCase()
-      .replace(/[^\p{L}\d]/gu, "");
-  const map = (rows) => {
-    const m = new Map();
-    for (const row of rows) {
-      const key = clean(row);
-      if (key.length < 5 || !Number.isFinite(row.start)) continue;
-      if (!m.has(key)) m.set(key, []);
-      m.get(key).push(row.start);
-    }
-    return m;
-  };
-  const a = map(native),
-    b = map(words),
-    pairs = [];
-  for (const [key, times] of a) {
-    const other = b.get(key);
-    if (!other || other.length !== times.length) continue;
-    times.forEach((t, i) => pairs.push([t, t - other[i]]));
-  }
-  pairs.sort((x, y) => x[0] - y[0]);
-  if (pairs.length < 4) return { bad: false, offset: 0 };
-  const median = (list) => list.slice().sort((x, y) => x - y)[list.length >> 1];
-  const shifts = pairs.map((x) => x[1]),
-    offset = median(shifts);
-  const consistent = shifts.filter((x) => Math.abs(x - offset) < 0.23).length >= 0.8 * shifts.length;
-  if (
-    consistent &&
-    Math.abs(offset) > 0.38 &&
-    Math.abs(offset) <= 5 &&
-    pairs.length >= 6 &&
-    words[0].start + offset >= 0
-  )
-    return { bad: false, offset };
-  const bad = shifts.filter((x) => Math.abs(x) > 0.85).length;
-  const drift = shifts.some(
-    (_, i) => i >= 3 && shifts.slice(i - 3, i + 1).every((x) => Math.abs(x) > 1.2),
+      .replace(/['’]/g, "")
+      .match(/[\p{L}\p{N}]+/gu) || []
   );
-  return { bad: drift || bad >= Math.max(3, shifts.length * 0.28), offset: 0 };
+}
+function matchStarts(native, words) {
+  // Index the first word of every possible phrase, including starts inside merged lines.
+  const index = new Map(),
+    stream = [];
+  for (const row of words) {
+    const keys = tokens(row.text);
+    const slots = row.slots?.length === keys.length ? row.slots : null;
+    for (let j = 0; j < keys.length; j++) {
+      const at = j ? slots?.[j].start : row.start;
+      if (Number.isFinite(at)) {
+        if (!index.has(keys[j])) index.set(keys[j], []);
+        index.get(keys[j]).push({ at, pos: stream.length, row, j });
+      }
+      stream.push(keys[j]);
+    }
+  }
+  // Choose the best ordered sequence across the recording, not the nearest
+  // occurrence one line at a time. Prefix maxima keep this sparse for long tracks.
+  const tree = new Array(stream.length + 1);
+  function better(a, b) {
+    if (!a) return b;
+    if (!b) return a;
+    if (a.score !== b.score) return a.score > b.score ? a : b;
+    return a.error <= b.error ? a : b;
+  }
+  function prefix(n) {
+    let best;
+    for (; n > 0; n -= n & -n) best = better(best, tree[n]);
+    return best;
+  }
+  for (const line of native) {
+    const keys = tokens(line.text);
+    if (!Number.isFinite(line.start) || !keys.length || (keys.length === 1 && keys[0].length < 5))
+      continue;
+    const items = index.get(keys[0]) || [];
+    const possible = [];
+    for (const p of items) {
+      const delta = line.start - p.at,
+        distance = Math.abs(delta);
+      if (distance > 12 && (keys.length < 3 || items.length !== 1)) continue;
+      let n = 1;
+      while (n < keys.length && n < 12 && keys[n] === stream[p.pos + n]) n++;
+      if (n < Math.min(3, keys.length) || (distance > 12 && n < Math.min(keys.length, 12))) continue;
+      const prev = prefix(p.pos);
+      const jump = prev ? Math.abs(prev.pair.delta - delta) : 0;
+      possible.push({
+        pair: { ...p, delta, line },
+        prev,
+        score: (prev?.score || 0) + 4 + Math.min(6, n),
+        error: (prev?.error || 0) + Math.min(6, distance) + Math.min(jump, 4) * 2 + (p.j ? 0.04 : 0),
+      });
+    }
+    // A line can only be consumed once, so insert all its candidates together.
+    for (const item of possible) {
+      for (let i = item.pair.pos + 1; i < tree.length; i += i & -i) tree[i] = better(tree[i], item);
+    }
+  }
+  const pairs = [];
+  for (let node = prefix(stream.length); node; node = node.prev) pairs.push(node.pair);
+  return pairs.reverse();
+}
+function retime(rows, { offset, knots }) {
+  if (!knots && !offset) return rows;
+  function move(t) {
+    if (!Number.isFinite(t)) return t;
+    if (!knots) return t + offset;
+    let low = 0,
+      high = knots.length;
+    while (low < high) {
+      const m = (low + high) >> 1;
+      if (knots[m].at <= t) low = m + 1;
+      else high = m;
+    }
+    const a = knots[low - 1],
+      b = knots[low];
+    if (!a || !b) return t + (a || b).delta;
+    return t + a.delta + ((b.delta - a.delta) * (t - a.at)) / (b.at - a.at);
+  }
+  return rows.map((r) => ({
+    ...r,
+    start: move(r.start),
+    end: move(r.end),
+    slots: r.slots?.map((w) => ({ ...w, start: move(w.start), end: move(w.end) })),
+  }));
+}
+// created by prism.macroworks.co.uk
+// Complete coverage is necessary, but a file can still put five words in 150 ms
+// or stretch its first syllable over an instrumental break.
+function cadence(row) {
+  const slots = row.slots;
+  if (!slots || slots.length < 3) return 0;
+  const gaps = slots.slice(1).map((s, i) => s.start - slots[i].start);
+  const typical = median(gaps.slice(1));
+  const lead = gaps[0];
+  let cost = 0;
+  if (lead > Math.max(0.8, typical * 3.5)) cost += Math.min(4, lead);
+  if (lead > 2.2) cost += 2;
+  if (typical < 0.083) cost += 1.5;
+  if (gaps.some((x) => x < 0.035)) cost += 0.85;
+  if (slots.length >= 5 && slots.at(-1).start - slots[0].start < 0.105 * gaps.length) cost += 1.25;
+  return cost;
+}
+function selectTimings(candidates, d) {
+  if (!candidates.length) return null;
+  const byTitle = candidates.filter((c) => c.guide?.length >= 4).sort((a, b) => b.score - a.score);
+  const guide = d.anchors?.length >= 4 ? d.anchors : byTitle[0]?.guide || [];
+  const options = [];
+  for (const candidate of candidates) {
+    const check = alignment(guide, candidate.rows);
+    if (check.bad) continue;
+    const rows = retime(candidate.rows, check);
+    if (rows !== candidate.rows && !grade(rows, candidate.source, d.duration)) continue;
+    const pairs = matchStarts(guide, rows).filter((p) => !p.j);
+    const sufficient = pairs.length >= Math.max(4, Math.min(rows.length, guide.length) * 0.4);
+    const refs = new Map(sufficient ? pairs.map((p) => [p.row, p.line.start]) : []);
+    const distance = sufficient ? median(pairs.map((p) => Math.abs(p.delta))) : 0;
+    const cost = rows.reduce((s, row) => s + cadence(row), 0) / rows.length;
+    const quality =
+      candidate.score -
+      2.5 * cost -
+      (guide.length >= 6 ? (sufficient ? Math.min(5, distance * 6) : 3) : 0);
+    options.push({ candidate, rows, quality, refs });
+  }
+  options.sort((a, b) => b.quality - a.quality);
+  const main = options[0];
+  if (!main) return null;
+  const bank = new Map();
+  const keyOf = (row) => tokens(row.text).join(" ");
+  for (const o of options)
+    for (const row of o.rows) {
+      if (!row.slots?.length) continue;
+      const key = keyOf(row);
+      if (!bank.has(key)) bank.set(key, []);
+      bank.get(key).push({ row, cost: cadence(row), anchor: o.refs.get(row) });
+    }
+  const rows = main.rows.map((row, i) => {
+    if (!row.slots?.length) return row;
+    const ref = main.refs.get(row);
+    const first = ref ?? row.start;
+    const repeats = bank.get(keyOf(row)).filter((x) => x.row.slots.length === row.slots.length);
+    const nearby = repeats.filter(
+      (x) => x.anchor === ref && Math.abs(x.row.start - first) < (ref == null ? 0.25 : 1.55),
+    );
+    const rating = (x) => x.cost + (ref == null ? 0 : Math.min(2, Math.abs(x.row.start - ref) * 3));
+    const base = { row, cost: cadence(row) };
+    let pick = base;
+    for (const x of nearby) if (rating(x) + 0.35 < rating(pick)) pick = x;
+    let start = pick.row.start;
+    // Repair isolated corrupt repeats using a real performance of the identical
+    // phrase. Require corroboration at separate times, not duplicate releases.
+    if (pick.cost >= 0.8 && row.slots.length >= 4 && ref != null) {
+      const clean = repeats.filter(
+        (x) => x.cost === 0 && x.anchor != null && Math.abs(x.anchor - first) > 1,
+      );
+      const spans = clean.map((x) => x.row.slots.at(-1).start - x.row.start);
+      const span = spans.length ? median(spans) : 0;
+      const similar = clean.filter((x, j) => Math.abs(spans[j] - span) < 0.32);
+      if (new Set(similar.map((x) => x.anchor)).size >= 3) {
+        const profile = row.slots.map((_, j) =>
+          median(similar.map((x) => x.row.slots[j].start - x.row.start)),
+        );
+        const error = (x) =>
+          Math.max(...x.row.slots.map((w, j) => Math.abs(w.start - x.row.start - profile[j])));
+        const model = similar.sort((a, b) => error(a) - error(b))[0];
+        if (error(model) < 0.23 && error(pick) > 0.52) {
+          pick = model;
+          start = ref;
+        }
+      }
+    }
+    // An unusually long first word sometimes starts early while the rest of
+    // the phrase is correct. Trim that lead only with a matching line marker.
+    if (
+      pick === base &&
+      ref != null &&
+      ref - start > 0.24 &&
+      ref - start < 1.25 &&
+      base.cost >= 0.8 &&
+      row.slots[1].start - ref > 0.09 &&
+      row.slots[1].start - ref < 0.65 &&
+      row.slots[0].end > ref
+    ) {
+      return { ...row, start: ref, slots: [{ ...row.slots[0], start: ref }, ...row.slots.slice(1)] };
+    }
+    if (pick === base) return row;
+    const shift = start - pick.row.start;
+    const next = main.rows[i + 1]?.start ?? d.duration;
+    if (
+      start < 0 ||
+      start <= (main.rows[i - 1]?.start ?? -1) ||
+      pick.row.slots.at(-1).start + shift >= next
+    )
+      return row;
+    const slots = pick.row.slots.map((w, j) => ({
+      ...w,
+      word: row.slots[j].word,
+      start: w.start + shift,
+      end: Math.min(next, w.end + shift),
+    }));
+    return { ...row, start, end: slots.at(-1).end, slots };
+  });
+  const valid =
+    rows.every((r, i) => !i || r.start > rows[i - 1].start) &&
+    grade(rows, main.candidate.source, d.duration);
+  const { guide: unused, ...result } = main.candidate;
+  return { ...result, rows: valid ? rows : main.rows };
 }
 
 async function lookup(d, onResult = () => {}) {
-  let best = null,
-    errors = 0;
+  let errors = 0;
+  const candidates = [],
+    seen = new Map();
   function take(r) {
-    if (r && d.anchors && alignment(d.anchors, r.rows).bad) return;
-    if (r && suitable(d.id, r) && (!best || r.score > best.score)) {
-      best = r;
-      onResult(r);
+    if (!r || !suitable(d.id, r) || (d.anchors && alignment(d.anchors, r.rows).bad)) return;
+    const signature = JSON.stringify(r.rows.map((row) => row.slots?.map((w) => w.start)));
+    if (seen.has(signature)) {
+      const prior = seen.get(signature);
+      if (!prior.guide?.length && r.guide?.length) prior.guide = r.guide;
+      return;
     }
+    seen.set(signature, r);
+    candidates.push(r);
   }
   const tries = [];
   tries.push(
@@ -285,23 +534,25 @@ async function lookup(d, onResult = () => {}) {
           artist_name: d.artist,
         });
         const url = "https://lrclib.net/api/";
-        const hit =
-          d.anchors || d.id === "5BOZ4skcMubA0R6RD4zf64"
-            ? ""
-            : await fetchText(url + "get?" + q + "&duration=" + Math.round(d.duration));
-        if (hit) {
-          const x = JSON.parse(hit);
-          if (matches(d, x)) take(await lr(x, d));
-        }
-        if (best?.words && best.done === best.total && best.score >= 105.94) return;
+        // Inspect alternate releases even when the first hit has all the words.
+        // Search already returns the Lyricsfiles, so avoid an extra GET on a hit.
         const raw = await fetchText(url + "search?" + q, 6500000);
         if (!raw) return;
         const list = JSON.parse(raw)
           .filter((x) => matches(d, x) && x.hasWordSync)
           .sort((a, b) => Math.abs(d.duration - a.duration) - Math.abs(d.duration - b.duration));
-        for (const x of list.slice(0, 4)) {
+        const files = new Set();
+        for (const x of list.slice(0, 12)) {
+          if (files.has(x.lyricsfile)) continue;
+          files.add(x.lyricsfile);
           take(await lr(x, d));
-          if (best?.words && best.done === best.total) break;
+        }
+        if (!candidates.some((x) => x.source === "LRCLIB") && !d.anchors) {
+          const hit = await fetchText(url + "get?" + q + "&duration=" + Math.round(d.duration));
+          if (hit) {
+            const x = JSON.parse(hit);
+            if (matches(d, x)) take(await lr(x, d));
+          }
         }
       })(),
     );
@@ -315,14 +566,31 @@ async function lookup(d, onResult = () => {}) {
       })(),
     );
   for (const r of await Promise.allSettled(tries)) if (r.status === "rejected") errors++;
-  if (!best?.words || best.done < best.total) {
+  let best = selectTimings(candidates, d);
+  if (
+    !best ||
+    candidates.every((c) => c.rows.filter((r) => cadence(r) >= 0.8).length > c.rows.length * 0.22)
+  ) {
     try {
       take(await moreWords(d, best || d.reference));
+      best = selectTimings(candidates, d);
     } catch {
       errors++;
     }
   }
-  return { best, errors };
+  if (best) onResult(best);
+  return { best, errors, conflict: !best && candidates.length > 0 };
 }
-module.exports = { alignment, suitable, lookup, ttml, grade, matches, seconds };
+module.exports = {
+  alignment,
+  matchStarts,
+  retime,
+  selectTimings,
+  suitable,
+  lookup,
+  ttml,
+  grade,
+  matches,
+  seconds,
+};
 // created by prism.macroworks.co.uk
