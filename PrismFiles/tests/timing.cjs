@@ -40,11 +40,7 @@ test("a different recording or version cannot match on title alone", () => {
     duration: 120,
   };
   assert(matches(song, exact));
-  for (const diff of [
-    { duration: 122 },
-    { artistName: "Other" },
-    { trackName: "Winter - Nightcore" },
-  ])
+  for (const diff of [{ duration: 122 }, { artistName: "Other" }, { trackName: "Winter - Nightcore" }])
     assert(!matches(song, { ...exact, ...diff }));
 });
 test("TTML preserves word boundaries and fractional start times", () => {
@@ -60,8 +56,46 @@ test("TTML preserves word boundaries and fractional start times", () => {
 test("Girls Like rejects the reported intro without shifting other recordings", () => {
   const { suitable } = require("../src/lookup.cjs");
   const id = "5BOZ4skcMubA0R6RD4zf64";
-  const row = start => ({source:"LRCLIB", rows:[{start}]});
-  assert.equal(suitable(id,row(15.93)),false);
-  assert.equal(suitable(id,row(8.47)),true);
-  assert.equal(suitable("other",row(15.93)),true);
+  const row = (start) => ({ source: "LRCLIB", rows: [{ start }] });
+  assert.equal(suitable(id, row(15.93)), false);
+  assert.equal(suitable(id, row(8.47)), true);
+  assert.equal(suitable("other", row(15.93)), true);
+});
+
+test("matching lines distinguish constant delay from drift without retiming good cues", () => {
+  const { alignment } = require("../src/lookup.cjs");
+  const native = Array.from({ length: 30 }, (_, i) => ({
+    text: "Fixture phrase " + i,
+    start: i * 3 + 8,
+  }));
+  const offset = (fn) => native.map((r, i) => ({ ...r, start: r.start + fn(i) }));
+  assert.deepEqual(alignment(native, native), { bad: false, offset: 0 });
+  assert.equal(
+    alignment(
+      native,
+      offset(() => 2.25),
+    ).offset,
+    -2.25,
+  );
+  assert.equal(
+    alignment(
+      native,
+      offset(() => -1.5),
+    ).offset,
+    1.5,
+  );
+  assert.equal(
+    alignment(
+      native,
+      offset((i) => (i < 8 ? 0 : (3 * i) / 10)),
+    ).bad,
+    true,
+  );
+  assert.equal(
+    alignment(
+      native,
+      offset((i) => (i === 9 ? 1.5 : 0)),
+    ).bad,
+    false,
+  );
 });

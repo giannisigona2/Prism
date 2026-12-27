@@ -987,35 +987,80 @@ THE SOFTWARE.
     // Cross-check independent lyric timelines against Spotify's current recording.
     // created by prism.macroworks.co.uk
     let reference = null;
-    function conflictingLines(native, words) {
-      const clean = (x) => x.text.toLowerCase().replace(/[^\p{L}\d]/gu, "");
-      const byText = new Map(),
-        seen = new Set(),
-        errors = [];
-      for (const row of native) {
-        const key = clean(row);
-        byText.set(key, byText.has(key) ? null : row.start);
+    // created by prism.macroworks.co.uk
+    function alignment(native, words) {
+      const clean = (x) =>
+        x.text
+          .normalize("NFKC")
+          .toLowerCase()
+          .replace(/[^\p{L}\d]/gu, "");
+      const map = (rows) => {
+        const m = new Map();
+        for (const row of rows) {
+          const key = clean(row);
+          if (key.length < 5 || !Number.isFinite(row.start)) continue;
+          if (!m.has(key)) m.set(key, []);
+          m.get(key).push(row.start);
+        }
+        return m;
+      };
+      const a = map(native),
+        b = map(words),
+        pairs = [];
+      for (const [key, times] of a) {
+        const other = b.get(key);
+        if (!other || other.length !== times.length) continue;
+        times.forEach((t, i) => pairs.push([t, t - other[i]]));
       }
-      for (const row of words) {
-        const key = clean(row),
-          start = byText.get(key);
-        if (key.length < 6 || !Number.isFinite(start) || seen.has(key)) continue;
-        seen.add(key);
-        errors.push(Math.abs(start - row.start));
-      }
-      return errors.length >= 5 && errors.sort((a, b) => a - b)[Math.floor(errors.length / 2)] > 1.25;
+      pairs.sort((x, y) => x[0] - y[0]);
+      if (pairs.length < 4) return { bad: false, offset: 0 };
+      const median = (list) => list.slice().sort((x, y) => x - y)[list.length >> 1];
+      const shifts = pairs.map((x) => x[1]),
+        offset = median(shifts);
+      const consistent = shifts.filter((x) => Math.abs(x - offset) < 0.23).length >= 0.8 * shifts.length;
+      if (
+        consistent &&
+        Math.abs(offset) > 0.38 &&
+        Math.abs(offset) <= 5 &&
+        pairs.length >= 6 &&
+        words[0].start + offset >= 0
+      )
+        return { bad: false, offset };
+      const bad = shifts.filter((x) => Math.abs(x) > 0.85).length;
+      const drift = shifts.some(
+        (_, i) => i >= 3 && shifts.slice(i - 3, i + 1).every((x) => Math.abs(x) > 1.2),
+      );
+      return { bad: drift || bad >= Math.max(3, shifts.length * 0.28), offset: 0 };
     }
+
     function accept(key, rows, from, rank) {
-      if (key === uri && key === "spotify:track:5BOZ4skcMubA0R6RD4zf64" && rows?.length) {
-        if (from === "Spotify") {
-          reference = rows;
-          if (priority > 1.5 && priority < 4 && conflictingLines(rows, lyrics)) {
-            priority = 0;
-            library10.flagMismatch(key);
-          }
-        } else if (reference && rank > 1.5 && rank < 4 && conflictingLines(reference, rows)) {
+      if (uri !== key || !rows?.length) return;
+      if (from === "Spotify") {
+        reference = rows;
+        if (priority > 1.5 && priority < 4) {
+          const stored = library10.original(key);
+          if (!stored) return;
+          const prev = priority,
+            sourceBefore = source;
+          priority = 0;
+          accept(key, rows, from, rank);
+          accept(key, stored, sourceBefore, prev);
+          return;
+        }
+      } else if (reference && rank > 1.5 && rank < 4) {
+        const { bad, offset } = alignment(reference, rows);
+        if (bad) {
           library10.flagMismatch(key);
           return;
+        }
+        if (offset) {
+          const move = (t) => (Number.isFinite(t) ? t + offset : t);
+          rows = rows.map((r) => ({
+            ...r,
+            start: move(r.start),
+            end: move(r.end),
+            slots: r.slots?.map((w) => ({ ...w, start: move(w.start), end: move(w.end) })),
+          }));
         }
       }
       if (uri !== key || !rows?.length || rank <= priority) return;
@@ -1771,6 +1816,58 @@ THE SOFTWARE.
       dissolve.animate([{ opacity: 0.96 }, { opacity: 0 }], { duration: 350, easing: "ease-out" });
     }
 
+    // Infer a short-lived pulse only after four consistent onsets.
+    // Pause, seek, silence and a change of recording all invalidate the estimate.
+    function makePulse() {
+      let times = [],
+        period = 0,
+        anchor = -1,
+        previous = -1,
+        lastHit = 0,
+        key = "",
+        lastSeq;
+      return function pulse(id, t, live, level, hit, seq, playing) {
+        if (id !== key || t < previous - 0.06 || t - previous > 0.35 || !playing || !live) {
+          times = [];
+          period = 0;
+          anchor = -1;
+          lastHit = 0;
+          lastSeq = seq;
+          key = id;
+        }
+        previous = t;
+        if (!playing || !live) return 0;
+        const onset = seq != null ? seq !== lastSeq : hit > 0.28 && hit - lastHit > 0.12;
+        lastSeq = seq;
+        lastHit = hit;
+        if (onset && t - anchor > 0.16) {
+          if (t - anchor > 1.65) {
+            times = [];
+            period = 0;
+          }
+          times.push(t);
+          if (times.length > 9) times.shift();
+          anchor = t;
+          const gaps = times
+            .slice(1)
+            .map((x, i) => x - times[i])
+            .filter((x) => x > 0.27 && x < 0.99);
+          if (gaps.length >= 3) {
+            const mid = gaps.slice().sort((a, b) => a - b)[gaps.length >> 1];
+            const stable = gaps.filter((x) => Math.abs(x - mid) < 0.052);
+            period =
+              stable.length >= Math.max(3, gaps.length * 0.66)
+                ? stable.reduce((s, x) => s + x, 0) / stable.length
+                : 0;
+          }
+        }
+        if (!period || level < 0.04 || t - anchor > period * 2.28 || t - anchor < period - 0.01)
+          return 0;
+        return 0.63 * Math.exp(-15 * ((t - anchor + 0.01) % period));
+      };
+    }
+
+    const predict = makePulse();
     function makeDirector() {
       const order = [
         "slipstream",
@@ -1831,7 +1928,7 @@ THE SOFTWARE.
         const thump = bass > 0.28 && bass > lastBass + 0.095 && bass > baseline * 1.32;
         const marker = grid != null && grid !== lastGrid && t - grid < 0.1;
         if (grid != null) lastGrid = grid;
-        const attack = t - lastAttack > 0.17 && (live ? rising || (thump && hit > 0.1) : marker);
+        const attack = t - lastAttack > 0.17 && (marker || (live && (rising || (thump && hit > 0.1))));
         const fresh = row !== priorLine && !!row;
         if (attack) {
           lastAttack = t;
@@ -3171,8 +3268,9 @@ THE SOFTWARE.
       const live = now - stamp < 125;
       const grid = beat ? Math.exp(-11 * (t - beat.start)) : 0;
       const energy = seg ? Math.min(1, Math.max(0, 1 + seg.loudness_max / 35)) : 0;
+      const inferred = predict(uri, t, live, levels.level, levels.hit, levels.seq, playing);
       const v = live
-        ? levels
+        ? { ...levels, hit: Math.max(levels.hit, beats.length ? grid * 0.85 : inferred) }
         : { hit: grid, level: energy, bass: energy * 0.55, drop: 0, high: grid * 0.6 };
       const { hit, bass, drop, high, level } = playing
         ? v
@@ -3205,7 +3303,7 @@ THE SOFTWARE.
       cutTo(fx.scene, fx.impact, fx.punch, t);
       if (sceneName === "orbit") cover.style.setProperty("--turn", (soft ? 0 : t * 23) + "deg");
       const renderStart = performance.now();
-      if (skipEffects && playing && lastDraw >= 0) {
+      if (skipEffects && playing && lastDraw >= 0 && fx.punch < 0.65 && grid < 0.75) {
         skipEffects = false;
         carried = Math.min(0.05, dt);
       } else if (requested || active || lastDraw !== t || last !== a || now < qualityHold + 700) {
@@ -3857,7 +3955,32 @@ THE SOFTWARE.
       return {
         stage,
         syncCurrent,
+        original(k) {
+          return prepared.get(idOf(k))?.rows;
+        },
         flagMismatch(k) {
+          const id = idOf(k),
+            e = prepared.get(id);
+          if (e && !e.repaired && reference && ws?.readyState === 1) {
+            e.repaired = true;
+            e.rows = null;
+            e.token = ++serial;
+            const anchors = reference
+              .filter((r) => Number.isFinite(r.start) && r.text)
+              .slice(0, 400)
+              .map((r) => ({ start: r.start, text: r.text.slice(0, 100) }));
+            send({
+              op: "lookup",
+              id,
+              token: e.token,
+              title: e.title,
+              artist: e.artist,
+              isrc: e.isrc,
+              duration: e.duration || durationMs() / 1000,
+              force: true,
+              anchors,
+            });
+          }
           status.set(idOf(k), { status: "Timing mismatch" });
           syncCurrent();
         },

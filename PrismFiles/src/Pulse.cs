@@ -53,7 +53,20 @@ class Pulse {
         }catch{}
     }
 
+    static void CheckRelease() {
+        try {
+            string ps = System.IO.Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
+            var start = new ProcessStartInfo(ps, @"-NoProfile -STA -ExecutionPolicy Bypass -File src\Update.ps1");
+            start.WorkingDirectory=AppDomain.CurrentDomain.BaseDirectory;
+            start.UseShellExecute=false;
+            start.CreateNoWindow=true;
+            using (Process check = Process.Start(start)) {}
+        } catch (Exception) { /* Updates must not interrupt playback. */ }
+    }
+
     class Meter {
+        double priorBass, priorMid, priorHigh, fluxMean, fluxDev, band;
+        int serial;
         double low, low2, mid, b, h, l, bass, high, level, hit, drop, avg, slow, peak = .03;
         int count;
         long lastHit = -1000, lastDrop = -3000;
@@ -66,6 +79,7 @@ class Pulse {
         public void Sample(double x) {
             if (double.IsNaN(x) || Math.Abs(x)>8) x=0;
             low += a*(x-low); low2 += a*(low-low2); mid += c*(x-mid);
+            band += (mid-low2)*(mid-low2);
             b += low2*low2; h += (x-mid)*(x-mid); l += x*x;
             count++;
         }
@@ -76,6 +90,7 @@ class Pulse {
             long now = clock.ElapsedMilliseconds;
             double dt = Math.Max(1,now-prev); prev=now;
             double n=Math.Max(1,count), rms=Math.Sqrt(l/n);
+            if(count==0 && dt < 25) { prev=now-(long)dt; return; }
             peak=Math.Max(.012,Math.Max(rms,peak*Math.Exp(-dt/1800)));
             double gain=1/(peak+.002);
             double raw=Clamp(Math.Sqrt(b/n)*gain*1.35);
@@ -83,18 +98,26 @@ class Pulse {
             high=Smooth(high,Clamp(Math.Sqrt(h/n)*gain*4));
             level=Smooth(level,Clamp(rms*gain));
             hit*=Math.Exp(-dt/90); drop*=Math.Exp(-dt/440);
-            if (now-lastHit>165 && raw>.19 && raw>avg*1.25+.055) {
-                hit=Clamp((raw-avg)*2.1); lastHit=now;
+            // Positive changes in three bands catch kicks, snares and softer percussion.
+            double lo=Math.Sqrt(b/n)*gain, md=Math.Sqrt(band/n)*gain, hi=Math.Sqrt(h/n)*gain;
+            double flux=Math.Max(0,lo-priorBass)*1.35+Math.Max(0,md-priorMid)*.85+Math.Max(0,hi-priorHigh)*1.8;
+            double floor=Math.Max(.065,fluxMean+1.7*fluxDev);
+            double smoothing=1-Math.Exp(-dt/350);
+            fluxDev+=(Math.Abs(flux-fluxMean)-fluxDev)*smoothing;
+            fluxMean+=(flux-fluxMean)*smoothing;
+            priorBass=lo; priorMid=md; priorHigh=hi;
+            if (now-lastHit>155 && rms>.0008 && (flux>floor || (raw>.19 && raw>avg*1.25+.055))) {
+                hit=Clamp(Math.Max((raw-avg)*2.1,.35+(flux-floor)*1.6)); lastHit=now; serial++;
                 if (now>1000 && now-lastDrop>1900 && raw>.62 && raw>slow*1.65+.14 && raw-avg>.31) {
                     drop=Clamp((raw-slow)*1.6); lastDrop=now;
                 }
             }
             avg+=(raw-avg)*(1-Math.Exp(-dt/125));
             slow+=(raw-slow)*(1-Math.Exp(-dt/1150));
-            b=h=l=0; count=0;
+            b=h=l=band=0; count=0;
             json=String.Format(CultureInfo.InvariantCulture,
-                "{{\"bass\":{0:F3},\"hit\":{1:F3},\"drop\":{2:F3},\"high\":{3:F3},\"level\":{4:F3}"+" "+"}}",
-                bass,hit,drop,high,level);
+                "{{\"bass\":{0:F3},\"hit\":{1:F3},\"drop\":{2:F3},\"high\":{3:F3},\"level\":{4:F3},\"seq\":{5}"+" "+"}}",
+                bass,hit,drop,high,level,serial);
         }
     }
 
@@ -250,7 +273,7 @@ class Pulse {
         test=args.Length==1 && args[0]=="--test";
         TcpListener server=new TcpListener(IPAddress.Loopback,17865);
         try { server.Start(); } catch(SocketException) { return; }
-        if(!test) StartLibrary();new Thread(RunAudio){ IsBackground=true }.Start();
+        if(!test) { StartLibrary(); CheckRelease(); }new Thread(RunAudio){ IsBackground=true }.Start();
         Stopwatch clock=Stopwatch.StartNew();
         long check=-1000;
         bool seen=false;

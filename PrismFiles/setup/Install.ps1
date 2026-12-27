@@ -50,6 +50,11 @@ function Install-PrismUpdate {
     }
     foreach ($dir in 'src','assets') { [void][IO.Directory]::CreateDirectory("$rollback\$dir") }
     foreach ($file in $files) { Copy-Item -LiteralPath "$target\$file" -Destination "$rollback\$file" }
+    if (Test-Path -LiteralPath "$target\src\Update.ps1") {
+        if ((Get-Item -LiteralPath "$target\src\Update.ps1" -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Linked updater' }
+        Copy-Item -LiteralPath "$target\src\Update.ps1" -Destination "$rollback\src\Update.ps1"
+    }
+    $files += 'src\Update.ps1'
     $compiler = Join-Path $env:windir 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
     Run-Checked $compiler @('/nologo','/target:winexe','/optimize+',"/win32icon:$source\assets\prism.ico","/out:$rollback\new.exe","$source\src\Pulse.cs")
     foreach ($file in 'Prism.js','lookup.cjs','server.cjs','formats.cjs') { Run-Checked "$target\runtime\node.exe" @('--check',"$source\src\$file") }
@@ -62,7 +67,10 @@ function Install-PrismUpdate {
     Run-Checked "$target\runtime\node.exe" @('-e',"require('./src/lookup.cjs');require('ws')")
 }
 function Restore-PrismUpdate {
-    foreach ($file in $changed) { Copy-Item -LiteralPath "$rollback\$file" -Destination "$target\$file" -Force }
+    foreach ($file in $changed) {
+        if (Test-Path -LiteralPath "$rollback\$file") { Copy-Item -LiteralPath "$rollback\$file" -Destination "$target\$file" -Force }
+        elseif ($file -eq 'src\Update.ps1' -and (Test-Path -LiteralPath "$target\$file")) { Remove-Item -LiteralPath "$target\$file" }
+    }
 }
 
 
@@ -76,7 +84,7 @@ function Choose-Folder {
     $form.ClientSize = New-Object Drawing.Size(550,205)
     $label = New-Object Windows.Forms.Label
     $label.SetBounds(20,18,510,56)
-    $label.Text = "Setup applies Prism with Spicetify and adds a desktop shortcut. A watcher starts at Windows sign-in to enable live effects and word timing when Spotify runs. Spotify may restart."
+    $label.Text = "Setup applies Prism with Spicetify and adds a desktop shortcut. A sign-in watcher starts effects and checks GitHub for updates when Spotify opens. Spotify may restart."
     $box = New-Object Windows.Forms.TextBox
     $box.SetBounds(20,80,407,26)
     $box.Text = Join-Path $env:LOCALAPPDATA 'Programs\Prism'

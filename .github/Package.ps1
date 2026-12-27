@@ -4,7 +4,7 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $root = Split-Path -Parent $PSScriptRoot
 $items = @('Setup.bat')
-$items += 'setup\Install.ps1','src\Prism.js','src\Pulse.cs','src\lookup.cjs','src\server.cjs','src\formats.cjs','assets\prism.ico','assets\prism.svg','package.json','package-lock.json','LICENSE','NOTICE' | ForEach-Object { "PrismFiles\$_" }
+$items += 'setup\Install.ps1','src\Prism.js','src\Pulse.cs','src\Update.ps1','src\lookup.cjs','src\server.cjs','src\formats.cjs','assets\prism.ico','assets\prism.svg','package.json','package-lock.json','LICENSE','NOTICE' | ForEach-Object { "PrismFiles\$_" }
 $archive = [IO.Compression.ZipFile]::Open([IO.Path]::GetFullPath($OutputZip),'Create')
 try {
     $inventory = foreach ($name in $items) {

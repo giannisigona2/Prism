@@ -210,10 +210,57 @@ function suitable(id, r) {
   );
 }
 
+// created by prism.macroworks.co.uk
+function alignment(native, words) {
+  const clean = (x) =>
+    x.text
+      .normalize("NFKC")
+      .toLowerCase()
+      .replace(/[^\p{L}\d]/gu, "");
+  const map = (rows) => {
+    const m = new Map();
+    for (const row of rows) {
+      const key = clean(row);
+      if (key.length < 5 || !Number.isFinite(row.start)) continue;
+      if (!m.has(key)) m.set(key, []);
+      m.get(key).push(row.start);
+    }
+    return m;
+  };
+  const a = map(native),
+    b = map(words),
+    pairs = [];
+  for (const [key, times] of a) {
+    const other = b.get(key);
+    if (!other || other.length !== times.length) continue;
+    times.forEach((t, i) => pairs.push([t, t - other[i]]));
+  }
+  pairs.sort((x, y) => x[0] - y[0]);
+  if (pairs.length < 4) return { bad: false, offset: 0 };
+  const median = (list) => list.slice().sort((x, y) => x - y)[list.length >> 1];
+  const shifts = pairs.map((x) => x[1]),
+    offset = median(shifts);
+  const consistent = shifts.filter((x) => Math.abs(x - offset) < 0.23).length >= 0.8 * shifts.length;
+  if (
+    consistent &&
+    Math.abs(offset) > 0.38 &&
+    Math.abs(offset) <= 5 &&
+    pairs.length >= 6 &&
+    words[0].start + offset >= 0
+  )
+    return { bad: false, offset };
+  const bad = shifts.filter((x) => Math.abs(x) > 0.85).length;
+  const drift = shifts.some(
+    (_, i) => i >= 3 && shifts.slice(i - 3, i + 1).every((x) => Math.abs(x) > 1.2),
+  );
+  return { bad: drift || bad >= Math.max(3, shifts.length * 0.28), offset: 0 };
+}
+
 async function lookup(d, onResult = () => {}) {
   let best = null,
     errors = 0;
   function take(r) {
+    if (r && d.anchors && alignment(d.anchors, r.rows).bad) return;
     if (r && suitable(d.id, r) && (!best || r.score > best.score)) {
       best = r;
       onResult(r);
@@ -234,19 +281,19 @@ async function lookup(d, onResult = () => {}) {
     tries.push(
       (async () => {
         const q = new URLSearchParams({
-          track_name: d.id === "5BOZ4skcMubA0R6RD4zf64" ? "Girls Like" : d.title,
+          track_name: d.title.replace(/\s*[\[(](?:feat\.?|ft\.?|featuring)\s+[^)\]]*[\])]/gi, "").trim(),
           artist_name: d.artist,
         });
         const url = "https://lrclib.net/api/";
         const hit =
-          d.id === "5BOZ4skcMubA0R6RD4zf64"
+          d.anchors || d.id === "5BOZ4skcMubA0R6RD4zf64"
             ? ""
             : await fetchText(url + "get?" + q + "&duration=" + Math.round(d.duration));
         if (hit) {
           const x = JSON.parse(hit);
           if (matches(d, x)) take(await lr(x, d));
         }
-        if (best?.words && best.done === best.total) return;
+        if (best?.words && best.done === best.total && best.score >= 105.94) return;
         const raw = await fetchText(url + "search?" + q, 6500000);
         if (!raw) return;
         const list = JSON.parse(raw)
@@ -277,5 +324,5 @@ async function lookup(d, onResult = () => {}) {
   }
   return { best, errors };
 }
-module.exports = { suitable, lookup, ttml, grade, matches, seconds };
+module.exports = { alignment, suitable, lookup, ttml, grade, matches, seconds };
 // created by prism.macroworks.co.uk
