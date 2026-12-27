@@ -2033,12 +2033,123 @@ THE SOFTWARE.
             dot(x * s, -y * s, 0.036 + 0.021 * p, white, 0.96);
           }
         }
+        // Foreground light travels on a separate depth plane in each scene.
+        if (!soft) {
+          c.setTransform(h, 0, 0, h, w / 2, h / 2);
+          c.globalCompositeOperation = "lighter";
+          const flare = Math.min(1, 0.66 * p + 0.34 * v),
+            reach = Math.hypot(edge, 0.5);
+          if (mode === 0) {
+            // Expanding, scalloped wavefronts bend around the solar disc.
+            const spectrum = gradient(-edge, -0.3, edge, 0.3, B, A, white, A, B);
+            c.translate(0, 0.027 + 0.025 * sin(u));
+            for (let j = 0; j < 10; j++) {
+              const z = (j / 10 + u * 0.22) % 1,
+                r = 0.16 + z * z * reach + 0.066 * flare;
+              c.beginPath();
+              for (let i = 0; i <= 96; i++) {
+                const q = (T * i) / 96;
+                const R =
+                  r *
+                  (1 +
+                    (0.024 + 0.038 * flare) * sin(7 * q - u * 3 + z * 5) +
+                    0.022 * cos(13 * q + u * 4));
+                c.lineTo(R * cos(q), R * sin(q) * (0.86 + 0.12 * sin(u * 0.8)));
+              }
+              c.closePath();
+              stroke(spectrum, 0.0012 + 0.002 * z, (0.25 + 0.39 * flare) * sin(PI * z));
+            }
+          } else if (mode === 1) {
+            // Counter-rotating lens tracks and sweeping arcs of reflected light.
+            c.rotate(-u * 0.61);
+            for (let j = 0; j < 5; j++) {
+              const r = 0.27 + j * 0.081 + 0.026 * sin(u * 2 + j) + flare * 0.034;
+              const angle = sin(j * 3.71) * PI + u * (j % 2 ? 1.4 : -0.65);
+              for (let i = 0; i < 3; i++) {
+                const q = angle + (T * i) / 3;
+                c.beginPath();
+                c.arc(0, 0, r, q, q + 0.72);
+                stroke(j % 2 ? A : B, 0.012, 0.22 + 0.23 * flare);
+                stroke(white, 0.0018, 0.54);
+                dot(r * cos(q), r * sin(q), 0.004 + 0.005 * flare, white, 0.88);
+              }
+            }
+          } else if (mode === 2) {
+            // A curved curtain of light crosses the sky, mirrored on the lake.
+            for (let j = 0; j < 12; j++) {
+              const z = j / 11,
+                phase = u * 1.45 + z * 1.6;
+              c.beginPath();
+              for (let i = 0; i <= 72; i++) {
+                const x = (i / 36 - 1) * edge;
+                const y =
+                  -0.22 +
+                  0.14 * sin(x * 4 + phase) +
+                  0.046 * sin(x * 9 - u * 2 + z) +
+                  0.075 * z -
+                  0.047 * flare;
+                c.lineTo(x, y);
+              }
+              stroke(j === 6 ? white : j < 6 ? B : A, j === 6 ? 0.0024 : 0.0012, 0.15 + 0.34 * flare);
+            }
+            const X = 0.47 * edge * sin(u * 0.9);
+            glow(X, 0.24, 0.19 + 0.12 * flare, B, 0.39 + 0.39 * flare);
+            for (let j = 0; j < 42; j++) {
+              const z = (j / 42 + u * 0.51) % 1;
+              const x = X * (1 + z * 0.34) + 0.11 * z * sin(j * 83 + u * 3),
+                y = 0.242 + 0.27 * z * z;
+              c.fillStyle = j % 4 ? A : white;
+              c.globalAlpha = (1 - z) * (0.4 + 0.44 * flare);
+              c.fillRect(x - 0.055 * z, y, 0.011 + 0.11 * z, 0.001 + 0.004 * z);
+            }
+          } else if (mode === 3) {
+            // Open diamond gates bank past the camera with the crystal canyon.
+            c.rotate(0.15 * sin(u * 0.73));
+            for (let i = 0; i < 7; i++) {
+              const z = (i / 7 + u * 0.37) % 1,
+                r = 0.14 + z * z * (reach + 0.4) + flare * 0.055;
+              const cx = 0.105 * sin(u * 1.7 + z * 3) * z;
+              c.beginPath();
+              for (let k = 0; k <= 4; k++) {
+                const q = (k * PI) / 2 + 0.34 * sin(u * 0.93 + z * 2);
+                c.lineTo(cx + r * cos(q), r * 0.82 * sin(q));
+              }
+              c.closePath();
+              stroke(i % 2 ? A : B, 0.012 * z + 0.002, (0.19 + 0.28 * flare) * sin(PI * z));
+              stroke(white, 0.001 + 0.002 * z, 0.63 * sin(PI * z));
+            }
+          } else {
+            // Forked discharges spring out of the orbiting terminals on attacks.
+            const x = edge * (0.66 + 0.064 * cos(u)),
+              y = 0.15 * sin(u * 1.4);
+            for (const side of [-1, 1]) {
+              for (let j = 0; j < 3; j++) {
+                c.beginPath();
+                c.moveTo(side * x, -side * y);
+                for (let i = 1; i <= 26; i++) {
+                  const z = i / 26,
+                    k = sin(PI * z);
+                  const jump = 0.022 * sin(i * 271 + j + u * 19) + 0.014 * cos(i * 71 - u * 13);
+                  c.lineTo(
+                    side * x * (1 - z * 0.86),
+                    -side * y * (1 - z) + side * (0.2 + j * 0.063 + jump) * k + side * z * 0.115 + jump,
+                  );
+                }
+                stroke(side < 0 ? A : B, 0.011, 0.07 + 0.19 * flare);
+                stroke(white, 0.0012, 0.07 + 0.74 * p * p);
+              }
+            }
+          }
+        }
       } finally {
         c.restore();
       }
       return true;
     }
 
+    // created by prism.macroworks.co.uk
+    // All letters are visible on the cue. Animate their geometry, never their
+    // start times. Bound the travel when two words are very close together.
     function typeMotion(node, word, scene, seconds) {
       const n = kinetic.indexOf(scene);
       if (
@@ -2046,55 +2157,105 @@ THE SOFTWARE.
         soft ||
         theme !== "prism" ||
         word.length > 24 ||
-        !/^[-\p{Script=Latin}0-9'’!?.,]+$/u.test(word)
+        !/^[-\p{Script=Latin}0-9'’!?.,()]+$/u.test(word)
       )
         return;
       const chars = Array.from(word),
-        duration = Math.min(430, seconds * 850);
+        duration = Math.min(570, seconds * 910);
       if (duration < 65) return;
+      const amount = Math.min(1, duration / 265, 11 / chars.length);
+      const flip = Number(line.dataset.cut) % 2 ? 1 : -1;
       node.replaceChildren(
         ...chars.map((ch, i) => {
           const part = document.createElement("span");
           part.textContent = ch;
           part.style.display = "inline-block";
-          const x = (i - (chars.length - 1) / 2) / Math.max(1, chars.length - 1),
-            side = i % 2 ? 1 : -1;
-
-          const frames = [
-            [
-              "translateY(" + 0.3 * Math.sin(i * 1.6) + "em) scaleY(1.55)",
-              "translateY(" + -0.09 * Math.sin(i * 1.6) + "em) scaleY(.8)",
-            ],
-            [
-              "perspective(500px) rotateY(" + side * 74 + "deg) translateZ(40px)",
-              "perspective(500px) rotateY(" + -side * 18 + "deg)",
-            ],
-            [
-              "perspective(600px) translate3d(" +
-                x * 0.6 +
-                "em," +
-                Math.sin(i * 1.1) * 0.22 +
-                "em,-120px) rotateX(32deg)",
-              "translateY(" + Math.sin(i * 1.1) * -0.06 + "em) scale(1.06)",
-            ],
-            [
-              "perspective(420px) rotateX(" + side * 70 + "deg) skewX(" + side * 29 + "deg)",
-              "scaleY(1.16) skewX(" + -side * 9 + "deg)",
-            ],
-            ["translateX(" + x * 1.6 + "em) scale(.5)", "translateX(" + -x * 0.23 + "em) scale(1.12)"],
-          ][n];
-          part.style.transformOrigin =
-            n === 3 ? (side === 1 ? "center top" : "center bottom") : "center";
+          const x = (2 * i) / Math.max(1, chars.length - 1) - (chars.length > 1 ? 1 : 0);
+          const s = i % 2 ? -flip : flip,
+            k = x * amount,
+            f = amount * s;
+          const wave = Math.cos(x * 3.8 + flip * 0.85) * amount;
+          let from, over;
+          if (n === 0) {
+            // Crest rolls across the baseline, then rebounds under it.
+            from = `translateY(${wave * 0.52}em) rotate(${k * 17}deg) scaleY(${1 + amount * 0.59})`;
+            over = `translateY(${-wave * 0.14}em) rotate(${-k * 6}deg) scaleY(.87)`;
+          } else if (n === 1) {
+            // Alternating leaves hinge out from the centre of the aperture.
+            part.style.transformOrigin = s > 0 ? "15% 50%" : "85% 50%";
+            from = `perspective(6em) translateZ(-.65em) rotateY(${f * 65}deg) rotateZ(${k * 26}deg)`;
+            over = `perspective(6em) translateZ(.28em) rotateY(${-f * 20}deg) rotateZ(${-k * 6}deg)`;
+          } else if (n === 2) {
+            // A traveling ribbon, with depth tied to the same wave as height.
+            from = `perspective(7em) translate3d(${k * 0.32}em,${wave * 0.4}em,${-1.15 * wave}em) rotateX(${wave * 52}deg) rotateZ(${k * -19}deg)`;
+            over = `translateY(${-wave * 0.13}em) rotateZ(${k * 7}deg)`;
+          } else if (n === 3) {
+            // Split along the cap line and snap opposing faces back together.
+            from = `perspective(6em) translate3d(${f * 0.21}em,${f * 0.49}em,-.28em) rotateX(${f * 54}deg) skewX(${f * 23}deg)`;
+            over = `translateY(${-f * 0.075}em) skewX(${-f * 9}deg) scaleY(1.12)`;
+          } else {
+            // Pull from both poles, compress at impact, then spring apart.
+            from = `translate(${k * 0.64}em,${f * 0.22}em) rotate(${k * flip * 33}deg) scale(.72)`;
+            over = `translateX(${-k * 0.115}em) rotate(${-k * flip * 6}deg) scale(1.09)`;
+          }
           part.animate(
-            [{ transform: frames[0] }, { transform: frames[1], offset: 0.56 }, { transform: "none" }],
+            [
+              { transform: from, easing: "cubic-bezier(.18,.68,.26,1)" },
+              { transform: over, offset: 0.5, easing: "ease-out" },
+              { transform: "none" },
+            ],
             {
-              duration: duration * (0.7 + 0.3 * (n === 4 ? Math.abs(x) * 2 : (i + 1) / chars.length)),
-              easing: "cubic-bezier(.16,.65,.26,1)",
+              duration: duration * (0.69 + 0.31 * (n === 4 ? Math.abs(x) : (i + 1) / chars.length)),
             },
           );
           return part;
         }),
       );
+    }
+    // Move the word as a unit in playback time, so the camera stops on pause.
+    function kineticPose(n, t, x, side, e) {
+      const sweep = Math.sin(Math.PI * x),
+        s = Math.sin(2.4 * t),
+        drift = side * sweep;
+      let dx = 0,
+        dy = 0,
+        rx = 0,
+        ry = 0,
+        rz = 0,
+        zoom = 1;
+      if (n === 0) {
+        dy = -3.6 * sweep + 1.7 * s - 1.9 * e;
+        rx = 14 * s + 9 * e;
+        rz = drift * 6;
+        zoom += 0.1 * sweep;
+      }
+      if (n === 1) {
+        ry = side * (1 - x) * 26;
+        rz = side * (1 - x) * -13 + 4 * s;
+        zoom += 0.14 * sweep - 0.13 * (1 - x);
+      }
+      if (n === 2) {
+        dx = 4.1 * s;
+        dy = 2.9 * Math.sin(t * 3.6) - 1.6 * e;
+        ry = 16 * s;
+        rz = 6 * Math.cos(t * 2.4);
+        zoom += 0.075 * sweep;
+      }
+      if (n === 3) {
+        dx = side * (1 - x) * 5;
+        ry = side * (1 - x) * 25;
+        rz = side * (1 - x) * 9;
+        zoom += 0.16 * sweep;
+      }
+      if (n === 4) {
+        dx = 4.3 * drift;
+        dy = 1.8 * s;
+        ry = 24 * drift;
+        rx = 10 * s;
+        rz = drift * -5;
+        zoom += 0.09 * sweep;
+      }
+      return `perspective(max(130vh,105vw)) translate3d(${dx}vw,${dy}vh,0) rotateZ(${rz}deg) rotateY(${ry}deg) rotateX(${rx}deg) scale(${zoom + 0.065 * e})`;
     }
     const dissolve = document.createElement("canvas");
     dissolve.className = "prism-blend";
@@ -3520,6 +3681,23 @@ THE SOFTWARE.
     css.textContent +=
       "#prism .cue-status{flex:none;font:700 11px/1.2 system-ui;letter-spacing:.04em;color:#d8deeb;background:#0a0d1fc9;border:1px solid #ffffff35;border-radius:20px;padding:6px 10px;white-space:nowrap}#prism .cue-status[data-type=words]{color:#91ffda;border-color:#54ebbd66}#prism .cue-status[data-type=lines]{color:#ffda98;border-color:#ffcf8066}";
     let badgeRows;
+    css.textContent += `
+      #prism:is([data-edit=ripple],[data-edit=iris],[data-edit=aurora],[data-edit=facet],[data-edit=magnet]) .scene{perspective:none}
+      #prism:is([data-edit=ripple],[data-edit=iris],[data-edit=aurora],[data-edit=facet],[data-edit=magnet]) .line:not(.phrase) {
+        font-family:Impact,"Arial Black",sans-serif;letter-spacing:.005em;
+      }
+      #prism:is([data-edit=ripple],[data-edit=iris],[data-edit=aurora],[data-edit=facet],[data-edit=magnet]) .line:not(.phrase) .hero {
+        letter-spacing:inherit;text-shadow:0 .022em rgba(var(--ice),.86),0 .048em rgba(var(--ink),.85),0 .067em #09091e,0 .08em .14em #050616cb,0 0 .27em rgba(var(--ink),.68)
+      }
+      #prism:is([data-edit=ripple],[data-edit=magnet]) .line:not(.phrase){font-style:italic}
+      #prism:is([data-edit=ripple],[data-edit=magnet]) .line:not(.phrase) .hero{color:color-mix(in srgb,rgb(var(--ice)) 78%,white)}
+      #prism[data-edit=iris] .line:not(.phrase) .hero{color:color-mix(in srgb,rgb(var(--ice)) 38%,white)}
+      #prism[data-edit=aurora] .line:not(.phrase) .hero span:nth-child(3n+1){color:color-mix(in srgb,rgb(var(--ice)) 54%,white)}
+      #prism[data-edit=aurora] .line:not(.phrase) .hero span:nth-child(3n+2){color:color-mix(in srgb,rgb(var(--ink)) 40%,white)}
+      #prism[data-edit=facet] .line:not(.phrase) .hero span:nth-child(even){color:color-mix(in srgb,rgb(var(--ice)) 70%,white)}
+    `;
+    let lastStack = -Infinity,
+      stackUntil = 0;
     function showWords(time, hit, drop, w, h) {
       if (badgeRows !== lyrics) {
         badgeRows = lyrics;
@@ -3593,7 +3771,13 @@ THE SOFTWARE.
         line.style.fontSize = Math.min(h * 0.218, w * 0.151) + "px";
         const ratio = Math.min(
           1,
-          (w * (sceneName === "sleeve" ? 0.413 : 0.665)) / Math.max(1, hero.offsetWidth),
+          (w *
+            (sceneName === "sleeve"
+              ? 0.413
+              : theme === "prism" && !soft && s && !s.line && kinetic.includes(sceneName)
+                ? 0.54
+                : 0.665)) /
+            Math.max(1, hero.offsetWidth),
           (h * 0.37) / Math.max(1, hero.offsetHeight),
         );
         if (ratio < 1) line.style.fontSize = Math.min(h * 0.218, w * 0.151) * ratio + "px";
@@ -3612,20 +3796,29 @@ THE SOFTWARE.
       const energy = soft ? 0 : Math.min(1, 0.58 * hit + 0.8 * drop);
       const z = soft ? 0 : energy * 35 + Math.sin(time * 2.7) * 6;
       const sway = soft ? 0 : Math.sin(time * 1.6);
+      const motion = !soft && theme === "prism" && s && !s.line ? kinetic.indexOf(sceneName) : -1;
+      let progress = 0;
+      if (motion >= 0) {
+        const span = Math.max(0.085, Math.min(s.end, seq[s.j + 1]?.start ?? Infinity) - s.start);
+        progress = Math.min(1, Math.max(0, (time - s.start) / span));
+        stackUntil = span * (1 - progress);
+      }
       line.style.transform =
-        "translate3d(" +
-        sway * 1.1 +
-        "vw," +
-        side * energy * 0.7 +
-        "vh," +
-        z +
-        "px) rotateZ(" +
-        (sway * 3 + side * energy * 2.1) +
-        "deg) rotateY(" +
-        (sway * 5 + side * energy * 3) +
-        "deg) rotateX(" +
-        energy * 9 +
-        "deg)";
+        motion >= 0
+          ? kineticPose(motion, time, progress, side, energy)
+          : "translate3d(" +
+            sway * 1.1 +
+            "vw," +
+            side * energy * 0.7 +
+            "vh," +
+            z +
+            "px) rotateZ(" +
+            (sway * 3 + side * energy * 2.1) +
+            "deg) rotateY(" +
+            (sway * 5 + side * energy * 3) +
+            "deg) rotateX(" +
+            energy * 9 +
+            "deg)";
       stage.style.transform = soft
         ? "none"
         : "translate(" +
@@ -3647,7 +3840,7 @@ THE SOFTWARE.
           "px 0 rgba(" +
           b +
           ",.52))";
-      tail.style.opacity = soft ? 0 : Math.min(0.58, hit * 0.28 + drop * 0.4);
+      tail.style.opacity = soft || motion >= 0 ? 0 : Math.min(0.58, hit * 0.28 + drop * 0.4);
       tail.style.transform =
         "translateZ(-115px) scale(" + (1.22 + 0.39 * energy) + ") rotateZ(" + side * energy * 7 + "deg)";
     }
@@ -3687,6 +3880,51 @@ THE SOFTWARE.
     let echoes = [],
       lastBurst = -Infinity;
     function wordWake(now, impact, hit) {
+      if (kinetic.includes(sceneName)) {
+        // Keep the stacked outline for spaced-out accents on sustained words.
+        if (
+          soft ||
+          !oldWord ||
+          oldWord.line ||
+          !hero.textContent ||
+          stackUntil < 0.24 ||
+          now - lastStack < 8500 ||
+          now - lastBurst < 1300 ||
+          (impact < 0.72 && hit < 0.88)
+        )
+          return;
+        lastStack = lastBurst = now;
+        for (const x of echoes) x.remove();
+        echoes = [];
+        for (const sign of [-1, 1]) {
+          const outline = document.createElement("div");
+          outline.className = "prism-wake";
+          outline.textContent = hero.textContent;
+          outline.setAttribute("aria-hidden", "true");
+          outline.style.webkitTextStroke = "1.8px rgb(var(" + (sign < 0 ? "--ice" : "--ink") + "))";
+          line.insertBefore(outline, hero);
+          echoes.push(outline);
+          const animation = outline.animate(
+            [
+              { opacity: 0, transform: "scale(.88)" },
+              {
+                opacity: 0.68,
+                offset: 0.24,
+                transform: "translateY(" + sign * 84 + "%) scale(.91) skewX(-8deg)",
+              },
+              {
+                opacity: 0.43,
+                offset: 0.69,
+                transform: "translateY(" + sign * 94 + "%) scale(.87) skewX(-8deg)",
+              },
+              { opacity: 0, transform: "translateY(" + sign * 108 + "%) scale(.8) skewX(-8deg)" },
+            ],
+            { duration: Math.min(620, stackUntil * 980), easing: "ease-out", fill: "both" },
+          );
+          animation.onfinish = () => outline.remove();
+        }
+        return;
+      }
       if (
         soft ||
         !hero.textContent ||
@@ -4218,7 +4456,7 @@ THE SOFTWARE.
           item.action.disabled =
             !canInstall && !(item === settings && ["current", "offline"].includes(state));
           item.label.textContent =
-            (item === settings && !version ? "Prism 16.8 · " : "") +
+            (item === settings && !version ? "Prism 16.9 · " : "") +
             labels[state] +
             (canInstall && item !== bar ? " " + version : "");
         }
