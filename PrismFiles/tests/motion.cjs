@@ -109,3 +109,26 @@ require("node:test")(
     }
   },
 );
+require("node:test")(
+  "Cover waits for a continuous one-second pause and releases on the first playing frame",
+  () => {
+    const changes = [];
+    const update = new Function(
+      "rest",
+      src.slice(src.indexOf("let pausedAt = null"), src.indexOf("const deck = document.createElement")) +
+        ";return pauseScreen",
+    )({ classList: { toggle: (key, on) => changes.push([key, on]) } });
+    update(false, 0);
+    update(true, 850);
+    update(false, 950);
+    update(false, 1949);
+    assert.deepEqual(changes, []);
+    update(false, 1950);
+    update(false, 2100);
+    update(true, 2116);
+    assert.deepEqual(changes, [
+      ["visible", true],
+      ["visible", false],
+    ]);
+  },
+);

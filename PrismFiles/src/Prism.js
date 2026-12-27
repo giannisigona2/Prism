@@ -173,8 +173,7 @@
       line = q(".line"),
       buttons = el.querySelectorAll("footer button");
     let revision = 0,
-      paintRetry = 0,
-      qualityHold = 0;
+      paintRetry = 0;
     let uri,
       art,
       title,
@@ -282,9 +281,7 @@
       lastOnset = -Infinity;
 
       prev = performance.now();
-      qualityHold = prev + 700;
-      for (const layer of [stage, cv, hero, cover, deck, shutter])
-        layer.getAnimations().forEach((x) => x.cancel());
+      // Keep the last bitmap and adaptive resolution until the worker delivers this track.
       priority = 0;
       source = "";
       loaded = null;
@@ -301,15 +298,17 @@
       if (url) q("img").src = url;
       root.style.setProperty("--art", url ? "url(" + JSON.stringify(url) + ")" : "none");
       q(".mist").style.backgroundImage = url ? "url(" + JSON.stringify(url) + ")" : "none";
-      palette("#59ceff", "#9b56ff");
       if (art) colors(key, art, url, revision);
-      library10.stage(key, {
+      else palette("#59ceff", "#9b56ff");
+      restTitle.textContent = title;
+      restArtist.textContent = m.artist_name || "";
+      restArt.classList.toggle("empty", !url);
+      data(key, {
         title,
         artist: m.artist_name,
         isrc: m.isrc,
         duration: durationMs() / 1000,
       });
-      data(key);
     }
     async function colors(key, id, url, rev) {
       try {
@@ -337,15 +336,18 @@
         if (rev === revision && uri === key) palette(hex(px[12]), hex(px[104]));
       } catch {}
     }
-    function data(k) {
+    function data(k, info) {
       if (!k?.startsWith("spotify:track:") || loaded === k) return;
       const rev = revision;
       loaded = k;
-      library10.stage(k, {
-        title,
-        artist: nowItem()?.metadata?.artist_name,
-        duration: durationMs() / 1000,
-      });
+      library10.stage(
+        k,
+        info || {
+          title,
+          artist: nowItem()?.metadata?.artist_name,
+          duration: durationMs() / 1000,
+        },
+      );
       const id = k.split(":")[2];
       Promise.resolve()
         .then(() =>
@@ -3769,6 +3771,29 @@ THE SOFTWARE.
     const cover = document.createElement("div");
     cover.className = "halo";
     el.insertBefore(cover, stage);
+
+    // created by prism.macroworks.co.uk
+    // A single composited layer keeps the current edit intact under the sleeve.
+    const rest = document.createElement("div");
+    rest.className = "prism-rest";
+    rest.setAttribute("aria-hidden", "true");
+    rest.innerHTML =
+      '<div class="rest-stack"><div class="rest-art"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 4v12a4 4 0 1 0 2 3V8l8-2V2Z"/></svg><i></i></div><div class="rest-title"></div><div class="rest-artist"></div></div>';
+    el.append(rest);
+    const restTitle = rest.querySelector(".rest-title"),
+      restArtist = rest.querySelector(".rest-artist"),
+      restArt = rest.querySelector(".rest-art");
+    let pausedAt = null,
+      resting = false;
+    function pauseScreen(requested, now) {
+      // Buffering can stop the transport while playback is still requested.
+      if (requested) pausedAt = null;
+      else pausedAt ??= now;
+      const show = pausedAt !== null && now - pausedAt >= 1000;
+      if (show === resting) return;
+      resting = show;
+      rest.classList.toggle("visible", show);
+    }
     const deck = document.createElement("div");
     deck.className = "deck";
     deck.innerHTML = "<i></i><i></i><i></i><i></i>";
@@ -3799,6 +3824,20 @@ THE SOFTWARE.
 #prism .look-dock{position:relative;display:inline-flex;align-items:center;flex:none}
 #prism .look-dock .look{padding-right:38px!important}
 #prism .look-dock .auto-reset{position:absolute;right:5px;top:50%;transform:translateY(-50%);display:grid;place-items:center;border:1px solid #ffffff33;background:rgba(var(--ice),.14);border-radius:50%;padding:0!important;height:25px;width:25px;min-width:0;color:rgb(var(--ice));transition:background .16s}
+
+#prism .prism-rest{position:absolute;inset:0;z-index:2;pointer-events:none;display:grid;place-items:center;opacity:0;visibility:hidden;transition:opacity .18s ease-out,visibility 0s .18s;background:radial-gradient(ellipse at 35% 23%,rgba(var(--ice),.24),transparent 57%),radial-gradient(ellipse at 74% 74%,rgba(var(--ink),.34),transparent 62%),#090910}
+#prism .prism-rest.visible{visibility:visible;opacity:1;transition:opacity .48s ease-in-out}
+#prism .rest-stack{text-align:center;width:84vw;transform:translateY(1.6vh) scale(.965);transition:transform .2s ease-out;color:white}
+#prism .visible .rest-stack{transform:none;transition:transform .58s cubic-bezier(.22,.8,.28,1)}
+#prism .rest-art{position:relative;margin:0 auto 3.6vh;width:min(46vh,66vw);aspect-ratio:1;border-radius:2.3vh;background:var(--art) center/cover no-repeat,linear-gradient(140deg,rgb(var(--ink)),#0d1022);box-shadow:inset 0 0 0 1px #ffffff33,0 2vh 6vh #0008,0 0 10vh rgba(var(--ink),.35);display:grid;place-items:center}
+#prism .rest-art svg{display:none;width:32%;opacity:.72}
+#prism .rest-art.empty svg{display:block}
+#prism .rest-art i{position:absolute;right:4%;bottom:4%;width:12%;aspect-ratio:1;border-radius:50%;background:#090916cc;box-shadow:inset 0 0 0 1px #ffffff42}
+#prism .rest-art i:before{content:"";position:absolute;inset:32% 35%;background:linear-gradient(90deg,white 34%,transparent 34% 66%,white 66%)}
+#prism .rest-title,#prism .rest-artist{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2}
+#prism .rest-title{font-size:min(5vh,7vw);font-weight:800;letter-spacing:-.035em}
+#prism .rest-artist{font-size:min(2.5vh,4vw);font-weight:500;color:#ffffffbf;margin-top:.9vh}
+@media(prefers-reduced-motion:reduce){#prism .prism-rest .rest-stack{transform:none;transition:none}}
 #prism .look-dock .auto-reset:hover{background:rgba(var(--ice),.32)}
 #prism .auto-reset:disabled{opacity:.45;cursor:default}
 #prism .auto-reset:focus-visible{outline:2px solid white}
@@ -4193,6 +4232,7 @@ THE SOFTWARE.
         playing = requested && !transportClock.hold;
       if (!playing && !requested && now - prev < 48) return;
       prev = now;
+      pauseScreen(requested, now);
       connect();
       const w = innerWidth,
         h = innerHeight,
@@ -4213,7 +4253,7 @@ THE SOFTWARE.
         quality = Math.min(1, quality + 0.11);
         fastFrames = 0;
       }
-      const scale = Math.min(quality, now < qualityHold ? 0.78 : 1) * Math.min(1, 1800 / w, 1120 / h);
+      const scale = quality * Math.min(1, 1800 / w, 1120 / h);
       const cw = Math.round(w * scale),
         ch = Math.round(h * scale);
       if (cv.width !== cw || cv.height !== ch) {
@@ -4271,7 +4311,7 @@ THE SOFTWARE.
       });
       cutTo(fx.scene, fx.impact, fx.punch, t, bass, drop, beat?.duration ?? fx.period);
       if (sceneName === "orbit") cover.style.setProperty("--turn", (soft ? 0 : t * 23) + "deg");
-      if (requested || active || lastDraw !== t || last !== a || now < qualityHold + 700) {
+      if (requested || active || lastDraw !== t || last !== a) {
         last = a;
         const motionDt = dt;
         try {
@@ -4483,6 +4523,7 @@ THE SOFTWARE.
         disconnect();
         retry = 0;
         el.hidden = true;
+        pauseScreen(true, 0);
         painter.stop();
         camera = origin = null;
         cancelAnimationFrame(frame);
@@ -4647,7 +4688,7 @@ THE SOFTWARE.
           item.action.disabled =
             !canInstall && !(item === settings && ["current", "offline"].includes(state));
           item.label.textContent =
-            (item === settings && !version ? "Prism 16.12 · " : "") +
+            (item === settings && !version ? "Prism 16.13 · " : "") +
             labels[state] +
             (canInstall && item !== bar ? " " + version : "");
         }
