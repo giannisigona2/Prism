@@ -2165,7 +2165,7 @@ THE SOFTWARE.
         duration = Math.min(570, seconds * 910);
       if (duration < 65) return;
       const changing = camera && cameraScene !== scene;
-      const amount = Math.min(0.92, duration / 310, 10 / chars.length) * (changing ? 0.72 : 1);
+      const amount = Math.min(0.62, duration / 385, 8 / chars.length) * (changing ? 0.72 : 1);
       const flip = Number(line.dataset.cut) % 2 ? 1 : -1;
       node.replaceChildren(
         ...chars.map((ch, i) => {
@@ -2215,79 +2215,61 @@ THE SOFTWARE.
         }),
       );
     }
-    // Move the word as a unit in playback time, so the camera stops on pause.
-    function kineticPose(n, t, x, side, e) {
-      const sweep = Math.sin(Math.PI * x),
-        s = Math.sin(2.4 * t),
-        drift = side * sweep;
-      let dx = 0,
-        dy = 0,
-        rx = 0,
-        ry = 0,
-        rz = 0,
-        zoom = 1;
-      if (n === 0) {
-        dy = -3.6 * sweep + 1.7 * s - 1.9 * e;
-        rx = 14 * s + 9 * e;
-        rz = drift * 6;
-        zoom += 0.1 * sweep;
-      }
-      const bank = Math.min(1, x * 7) * (1 - x);
-      if (n === 1) {
-        ry = side * bank * 26;
-        rz = side * bank * -13 + 4 * s;
-        zoom += 0.14 * sweep - 0.13 * bank;
-      }
-      if (n === 2) {
-        dx = 4.1 * s;
-        dy = 2.9 * Math.sin(t * 3.6) - 1.6 * e;
-        ry = 16 * s;
-        rz = 6 * Math.cos(t * 2.4);
-        zoom += 0.075 * sweep;
-      }
-      if (n === 3) {
-        dx = side * bank * 5;
-        ry = side * bank * 25;
-        rz = side * bank * 9;
-        zoom += 0.16 * sweep;
-      }
-      if (n === 4) {
-        dx = 4.3 * drift;
-        dy = 1.8 * s;
-        ry = 24 * drift;
-        rx = 10 * s;
-        rz = drift * -5;
-        zoom += 0.09 * sweep;
-      }
-      return { dx, dy, rx, ry, rz, z: 0, zoom: zoom + 0.065 * e };
-    }
-
     // created by prism.macroworks.co.uk
-    // Start each cut from the actual last frame, including interrupted cuts.
-    // Interpolate the camera only; the playback clock still picks the word.
-    const blendMs = 440;
-    let camera = null,
+    // One continuous camera for every look. Keep the wobble phase on the
+    // transport, not the word index, so fast verses don't reverse it.
+    function wobblePose(time, progress, energy, strength) {
+      const { sin, cos, PI } = Math;
+      const turn = time * 2.16,
+        rise = sin(PI * progress) ** 2;
+      const drive = strength * (0.78 + 0.22 * energy);
+      return {
+        dx: drive * (2.42 * sin(turn) + 0.54 * sin(turn * 1.73)),
+        dy: drive * (1.74 * cos(turn * 1.14) - 1.18 * rise - 0.68 * energy),
+        z: strength * (10 * sin(turn * 0.76) + 23 * energy),
+        rx: drive * (8.8 * cos(turn * 1.14) + 4.1 * energy),
+        ry: drive * (12.7 * sin(turn) + 2.35 * sin(turn * 1.73)),
+        rz: drive * (4.2 * sin(turn * 0.81) + 1.35 * cos(turn * 1.34)),
+        zoom: 1 + strength * (0.047 * rise + 0.029 * energy + 0.013 * cos(turn)),
+      };
+    }
+    // Select a paired camera and background move on the cut. The duration
+    // follows a measured beat but stays bounded on very slow or rapid tracks.
+    function scoreCut(hit, bass, drop, impact, period, previous, index) {
+      const weight = Math.min(1, Math.max(drop, impact * 0.93, bass * (0.52 + 0.48 * hit)));
+      const tier = weight >= 0.74 ? 2 : weight >= 0.44 || hit > 0.52 ? 1 : 0;
+      const pair = [
+        ["float", "tide"],
+        ["sweep", "hinge"],
+        ["split", "portal"],
+      ][tier];
+      const kind = previous === pair[0] ? pair[1] : previous === pair[1] ? pair[0] : pair[index % 2];
+      const beat = period >= 0.28 && period <= 0.92 ? period : 0.5;
+      return {
+        kind,
+        weight,
+        dir: index % 2 ? 1 : -1,
+        duration: Math.round(Math.max(330, Math.min(690, beat * 1000 * [1.14, 0.88, 1.03][tier]))),
+      };
+    }
+    let cut = null,
+      previousMove = "",
+      camera = null,
       origin = null,
       cutAt = 0,
       cameraScene = "",
-      cameraTrack = "";
-    function poseWord(motion, time, progress, side, energy, sway, z, w, h, wordCue) {
-      const enabled = theme === "prism" && !soft;
-      const legacy = enabled && wordCue;
-      const target =
-        motion >= 0
-          ? kineticPose(motion, time, progress, side, energy)
-          : {
-              dx: sway * (legacy ? 1.34 : 1.1),
-              dy: side * energy * (legacy ? 0.83 : 0.7) + (legacy ? 0.42 * Math.sin(time * 2.1) : 0),
-              z: z * (legacy ? 1.12 : 1),
-              rz: sway * (legacy ? 3.5 : 3) + side * energy * (legacy ? 2.4 : 2.1),
-              ry: sway * (legacy ? 5.9 : 5) + side * energy * (legacy ? 3.5 : 3),
-              rx: energy * (legacy ? 10.4 : 9),
-              zoom: legacy ? 1 + 0.016 * energy : 1,
-            };
-      target.lens = motion >= 0 ? Math.max(1.3 * h, 1.05 * w) : 900;
-      target.sleeve = sceneName === "sleeve" && enabled ? 20 : 0;
+      cameraTrack = "",
+      pulse = 0,
+      pulseTime = -1;
+    function poseWord(motion, time, progress, energy, w, h, strength) {
+      const enabled = !soft;
+      const dt = time - pulseTime;
+      if (!enabled || dt < 0 || dt > 0.32 || cameraTrack !== uri) pulse = enabled ? energy : 0;
+      else pulse += (energy - pulse) * (1 - Math.exp(-dt / (energy > pulse ? 0.042 : 0.119)));
+      pulseTime = time;
+      const target = wobblePose(time, progress, pulse, enabled ? strength : 0);
+      target.lens = Math.max(1.34 * h, 1.14 * w);
+      target.sleeve = sceneName === "sleeve" && theme === "prism" && enabled ? 20 : 0;
       target.tail = motion >= 0 ? 0 : 1;
       const now = performance.now();
       if (!enabled || cameraTrack !== uri) {
@@ -2300,44 +2282,126 @@ THE SOFTWARE.
       cameraTrack = uri;
       cameraScene = enabled ? sceneName : "";
       if (origin) {
-        const u = Math.min(1, Math.max(0, (now - cutAt) / blendMs));
-        const mix = u * u * (3 - 2 * u);
-        for (const k in origin) target[k] = origin[k] + (target[k] - origin[k]) * mix;
-        if (u === 1) origin = null;
+        const u = Math.min(1, Math.max(0, (now - cutAt) / (cut?.duration || 440)));
+        if (u < 1) {
+          const mix = u * u * (3 - 2 * u);
+          for (const k in origin) target[k] = origin[k] + (target[k] - origin[k]) * mix;
+          if (cut) {
+            const lift = Math.sin(Math.PI * u) ** 2 * (0.52 + 0.48 * cut.weight) * strength;
+            const curve = cut.dir * lift;
+            switch (cut.kind) {
+              case "float":
+                target.dy -= 1.55 * lift;
+                target.rx += 4 * lift;
+                break;
+              case "tide":
+                target.dx += curve * 1.7;
+                target.rz -= curve * 3;
+                break;
+              case "sweep":
+                target.dx += curve * 2.9;
+                target.ry += curve * 9;
+                break;
+              case "hinge":
+                target.rx += curve * 12;
+                target.dy += curve * 1.6;
+                break;
+              case "split":
+                target.rz += curve * 5;
+                target.zoom -= lift * 0.088;
+                break;
+              case "portal":
+                target.zoom += lift * 0.075;
+                target.ry += curve * 7;
+                break;
+            }
+          }
+        } else origin = null;
       }
       camera = enabled ? target : null;
       const lens = enabled ? Math.round(target.lens) + "px" : "";
       if (stage.style.perspective !== lens) stage.style.perspective = lens;
-      // Sleeve's layout is already shifted 20vw by CSS. Offset it while
-      // sliding in or out, without reflowing the entire stage on each frame.
-      const offset = target.sleeve - (enabled && sceneName === "sleeve" ? 20 : 0);
+      const offset = target.sleeve - (enabled && theme === "prism" && sceneName === "sleeve" ? 20 : 0);
       stage.style.translate = offset ? offset + "vw" : "";
       const { dx, dy, rx, ry, rz } = target;
-      // Grow back from the narrower sleeve column as it slides into centre.
       const zoom = target.zoom * (1 - Math.max(0, offset) * (motion >= 0 ? 0.011 : 0.017));
       line.style.transform = `translate3d(${dx}vw,${dy}vh,${target.z}px) rotateZ(${rz}deg) rotateY(${ry}deg) rotateX(${rx}deg) scale(${zoom})`;
       return target.tail;
     }
-    const dissolve = document.createElement("canvas");
-    dissolve.className = "prism-blend";
+    const dissolve = document.createElement("canvas"),
+      wing = document.createElement("canvas");
+    dissolve.className = wing.className = "prism-blend";
     cv.after(dissolve);
-    function blendScene() {
+    dissolve.after(wing);
+    // Keep the next scene live underneath. Only split moves need a second
+    // texture; neither transition captures lyrics, controls or artwork text.
+    function blendScene(move) {
       if (!cv.width || !cv.height || soft || !sceneName || el.hidden || theme !== "prism") return;
       const w = Math.min(1280, cv.width),
         h = Math.round((cv.height * w) / cv.width);
-      if (dissolve.width !== w) dissolve.width = w;
-      if (dissolve.height !== h) dissolve.height = h;
-      const context = dissolve.getContext("2d");
-      context.clearRect(0, 0, w, h);
-      context.drawImage(cv, 0, 0, dissolve.width, dissolve.height);
-      dissolve.getAnimations().forEach((x) => x.cancel());
-      dissolve.animate(
-        [
-          { opacity: 0.96, scale: "1" },
-          { opacity: 0, scale: "1.035" },
-        ],
-        { duration: blendMs, easing: "cubic-bezier(.36,0,.64,1)" },
-      );
+      const { kind, dir, weight, duration } = move || {
+        kind: "float",
+        dir: 1,
+        weight: 0,
+        duration: 300,
+      };
+      const power = 0.55 + 0.45 * weight;
+      for (const layer of [dissolve, wing]) layer.getAnimations().forEach((anim) => anim.cancel());
+      function play(layer, frames) {
+        if (layer.width !== w) layer.width = w;
+        if (layer.height !== h) layer.height = h;
+        const context = layer.getContext("2d");
+        context.clearRect(0, 0, w, h);
+        context.drawImage(layer === wing ? dissolve : cv, 0, 0, w, h);
+        layer.animate(frames, { duration, easing: "cubic-bezier(.32,0,.56,1)" });
+      }
+      const base = { opacity: 0.96, transform: "none" };
+      if (kind === "split" || kind === "hinge") {
+        for (const sign of [-1, 1]) {
+          const horizontal = kind === "hinge";
+          const clipPath = horizontal
+            ? sign < 0
+              ? "polygon(0 0,100% 0,100% 49%,0 51%)"
+              : "polygon(0 51%,100% 49%,100% 100%,0 100%)"
+            : sign < 0
+              ? "polygon(0 0,60% 0,40% 100%,0 100%)"
+              : "polygon(60% 0,100% 0,100% 100%,40% 100%)";
+          const transform = horizontal
+            ? `perspective(105vh) translateY(${sign * power * 35}%) rotateX(${sign * dir * power * 58}deg)`
+            : `translate(${sign * power * 47}%,${sign * power * 10}%) rotate(${sign * dir * power * 12}deg) scale(1.12)`;
+          play(sign < 0 ? dissolve : wing, [
+            { ...base, clipPath },
+            { opacity: 0.75, offset: 0.37 },
+            { clipPath, transform, opacity: 0 },
+          ]);
+        }
+      } else if (kind === "portal") {
+        // Peel the old scene outwards around a growing central aperture.
+        const mask = (r) =>
+          `polygon(evenodd,0% 0%,100% 0%,100% 100%,0% 100%,0% 0%,50% ${50 - r}%,${50 + r}% 50%,50% ${50 + r}%,${50 - r}% 50%,50% ${50 - r}%)`;
+        play(dissolve, [
+          { ...base, clipPath: mask(0) },
+          { opacity: 0.82, offset: 0.36 },
+          { opacity: 0, transform: `scale(1.42) rotate(${dir * 19}deg)`, clipPath: mask(90) },
+        ]);
+      } else if (kind === "sweep") {
+        const edge = (x) => `polygon(${x - 16}% 0%,${x + 116}% 0%,${x + 96}% 100%,${x - 36}% 100%)`;
+        play(dissolve, [
+          { ...base, clipPath: edge(4) },
+          { opacity: 0.68, offset: 0.44 },
+          {
+            opacity: 0,
+            transform: `translateX(${dir * power * 19}%) skewX(${-dir * 8}deg) scale(1.1)`,
+            clipPath: edge(dir * 108),
+          },
+        ]);
+      } else {
+        const transform =
+          kind === "tide"
+            ? `translateX(${dir * 6}%) rotate(${dir * 4}deg) scale(1.14)`
+            : "translateY(-4%) scale(1.1)";
+        play(dissolve, [base, { opacity: 0, transform }]);
+      }
     }
 
     // Infer a short-lived pulse only after four consistent onsets.
@@ -2461,6 +2525,7 @@ THE SOFTWARE.
         lastHit = 0,
         lastDrop = 0,
         lastAttack = -10,
+        period = 0.5,
         lastGrid = -1,
         lastCut = 0,
         peak = -20;
@@ -2477,6 +2542,7 @@ THE SOFTWARE.
           lastCut = t;
           peak = -20;
           lastAttack = -10;
+          period = 0.5;
           lastGrid = -1;
           count = index = 0;
           lastHit = lastDrop = lastBass = quiet = baseline = 0;
@@ -2495,6 +2561,8 @@ THE SOFTWARE.
         const attack = t - lastAttack > 0.17 && (marker || (live && (rising || (thump && hit > 0.1))));
         const fresh = row !== priorLine && !!row;
         if (attack) {
+          const interval = t - lastAttack;
+          if (interval >= 0.28 && interval <= 0.92) period += 0.32 * (interval - period);
           lastAttack = t;
           count++;
         }
@@ -2538,6 +2606,7 @@ THE SOFTWARE.
         }
         return {
           scene,
+          period,
           impact,
           punch: soft ? 0 : Math.max(hit, 0.66 * Math.exp(-(t - lastAttack) * 10)),
         };
@@ -3595,6 +3664,7 @@ THE SOFTWARE.
     if (!["prism", "christmas", "newyear"].includes(theme)) theme = "prism";
     function selectTheme(value) {
       painter.reset();
+      cut = null;
       theme = themePicker.value = value;
       el.dataset.theme = value;
       camera = origin = null;
@@ -3682,8 +3752,6 @@ THE SOFTWARE.
 
       look.textContent = "Look · " + view;
       look.title = "Cycle looks · right click for previous";
-      sceneName = "";
-      lastDraw = -1;
       wake();
     }
     look.oncontextmenu = (e) => {
@@ -3692,20 +3760,26 @@ THE SOFTWARE.
     };
     look.onclick = () => cycle(1);
     function cycle(direction) {
-      if (lastDraw >= 0) blendScene();
       view = views[(views.indexOf(view) + direction + views.length) % views.length];
       localStorage.setItem("prism5-view", view);
       layout();
     }
     layout();
-    function cutTo(name, impact, hit, t) {
+    function cutTo(name, impact, hit, t, bass, drop, period) {
       const next = view === "Auto" ? name : view === "Waves" ? "flight" : view.toLowerCase();
       if (theme !== "prism") {
+        if (sceneName !== next) lastDraw = -1;
         sceneName = next;
         return;
       }
       if (sceneName !== next) {
-        if (lastDraw >= 0) blendScene();
+        cut =
+          sceneName && !soft
+            ? scoreCut(hit, bass, drop, impact, period, previousMove, transition)
+            : null;
+        if (cut) previousMove = cut.kind;
+        if (lastDraw >= 0) blendScene(cut);
+        lastDraw = -1;
         painter.reset();
         sceneName = next;
         transition++;
@@ -3868,25 +3942,15 @@ THE SOFTWARE.
 
       const side = ((s?.j || 0) + Math.floor(row?.start || 0)) % 2 ? 1 : -1;
       const energy = soft ? 0 : Math.min(1, 0.58 * hit + 0.8 * drop);
-      const z = soft ? 0 : energy * 35 + Math.sin(time * 2.7) * 6;
-      const sway = soft ? 0 : Math.sin(time * 1.6);
       const motion = !soft && theme === "prism" && s && !s.line ? kinetic.indexOf(sceneName) : -1;
       let progress = 0;
-      if (motion >= 0) {
+      if (s && !s.line) {
         const span = Math.max(0.085, Math.min(s.end, seq[s.j + 1]?.start ?? Infinity) - s.start);
         progress = Math.min(1, Math.max(0, (time - s.start) / span));
         stackUntil = span * (1 - progress);
       }
-      const trail = poseWord(motion, time, progress, side, energy, sway, z, w, h, !!s && !s.line);
-      stage.style.transform = soft
-        ? "none"
-        : "translate(" +
-          Math.sin(time * 28) * drop * 10 +
-          "px," +
-          Math.sin(time * 32) * hit * 6 +
-          "px) scale(" +
-          (1 + 0.04 * energy) +
-          ")";
+      const trail = poseWord(motion, time, progress, energy, w, h, s?.line ? 0.46 : s ? 1 : 0.62);
+      stage.style.transform = soft ? "none" : `scale(${1 + 0.024 * pulse})`;
       line.style.opacity = 1;
       hero.style.filter = soft
         ? "none"
@@ -4138,7 +4202,7 @@ THE SOFTWARE.
         row: at(lyrics, vocalTime),
         live,
       });
-      cutTo(fx.scene, fx.impact, fx.punch, t);
+      cutTo(fx.scene, fx.impact, fx.punch, t, bass, drop, beat?.duration ?? fx.period);
       if (sceneName === "orbit") cover.style.setProperty("--turn", (soft ? 0 : t * 23) + "deg");
       if (requested || active || lastDraw !== t || last !== a || now < qualityHold + 700) {
         last = a;
@@ -4516,7 +4580,7 @@ THE SOFTWARE.
           item.action.disabled =
             !canInstall && !(item === settings && ["current", "offline"].includes(state));
           item.label.textContent =
-            (item === settings && !version ? "Prism 16.10 · " : "") +
+            (item === settings && !version ? "Prism 16.11 · " : "") +
             labels[state] +
             (canInstall && item !== bar ? " " + version : "");
         }
@@ -5004,7 +5068,7 @@ THE SOFTWARE.
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">\n <defs>\n  <linearGradient id="gem" x1="0" y1="0" x2="0.8" y2="1">\n   <stop stop-color="#9efffa"/><stop offset=".31" stop-color="#24ddfa"/><stop offset=".60" stop-color="#6782ff"/><stop offset="1" stop-color="#de42fa"/>\n  </linearGradient>\n  <clipPath id="face"><circle cx="128" cy="128" r="123"/></clipPath>\n </defs>\n <g clip-path="url(#face)">\n  <path fill="url(#gem)" d="M0 0H256V256H0Z"/>\n  <path fill="#feffff" opacity=".34" d="M-12 72 143 -20 57 91 0 153Z"/>\n  <path fill="#4c41dd" opacity=".38" d="M0 153 57 91 129 256H0Z"/>\n  <path fill="#55f9ff" opacity=".32" d="M57 91 140 -12 190 114 130 254Z"/>\n  <path fill="#f5cdff" opacity=".35" d="M140 -12 256 85 190 114Z"/>\n  <path fill="#601cdc" opacity=".36" d="M190 114 256 85 248 210 129 256Z"/>\n  <path fill="#f66aff" opacity=".55" d="M129 256 190 114 229 202Z"/>\n  <path fill="none" stroke="#f6ffff" stroke-width="2" opacity=".4" d="M4 155 138 -8 190 114 251 83M57 91 129 256 190 114"/>\n  <g fill="none" stroke-linecap="round" stroke="#0b0a29">\n   <path stroke-width="23" d="M48 92Q137 58 209 104"/>\n   <path stroke-width="20" d="M58 135Q128 109 193 146"/>\n   <path stroke-width="17" d="M69 175Q127 155 177 185"/>\n  </g>\n </g>\n <circle cx="128" cy="128" r="121" fill="none" stroke="#edffff" stroke-opacity=".37" stroke-width="3"/>\n</svg>';
     el.append(signature);
     css.textContent +=
-      '\n#prism .prism-brand{display:flex;align-items:center;gap:9px;position:absolute;bottom:2.1%;right:2%;font:600 clamp(10px,.76vw,14px) system-ui;letter-spacing:.03em;color:#ffffffcd;z-index:5;text-shadow:0 1px 6px #000;pointer-events:none;transition:opacity .25s}\n#prism .prism-brand svg{width:clamp(26px,2.4vw,48px);height:auto;filter:drop-shadow(0 2px 8px #08092288)}\n#prism.idle .prism-brand{opacity:0}\n@media(max-width:1550px),(max-height:830px){#prism .prism-brand{bottom:.5%;font-size:10px}#prism .prism-brand svg{width:22px}}\n#prism canvas.prism-blend:not(.light){pointer-events:none;opacity:0;mix-blend-mode:normal;transform:none!important;background:none;filter:none}\n#prism:not([data-theme=prism]) .prism-blend{display:none}\n#prism[data-theme=prism]{background:radial-gradient(ellipse at top left,rgba(var(--ice),.26),transparent 70%),radial-gradient(ellipse at bottom right,rgba(var(--ink),.38),transparent 70%),#0e0b21}\nhtml input.prism-skin{appearance:none!important;box-sizing:border-box;width:31px;height:17px;padding:2px;display:inline-flex;align-items:center;border-radius:20px;border:1px solid #ffffff45;background:#141928;cursor:pointer;transition:background .2s}\nhtml input.prism-skin:before{content:"";width:11px;height:11px;border-radius:50%;background:white;box-shadow:0 1px 3px #14102766;transition:transform .2s}\nhtml input.prism-skin:checked{background:linear-gradient(120deg,#35d4ec,#8063ff);box-shadow:0 0 10px #55baff5c}\nhtml input.prism-skin:checked:before{transform:translateX(14px)}\nhtml input.prism-skin:focus-visible{outline:2px solid #86dfff;outline-offset:2px}\n';
+      '\n#prism .prism-brand{display:flex;align-items:center;gap:9px;position:absolute;bottom:2.1%;right:2%;font:600 clamp(10px,.76vw,14px) system-ui;letter-spacing:.03em;color:#ffffffcd;z-index:5;text-shadow:0 1px 6px #000;pointer-events:none;transition:opacity .25s}\n#prism .prism-brand svg{width:clamp(26px,2.4vw,48px);height:auto;filter:drop-shadow(0 2px 8px #08092288)}\n#prism.idle .prism-brand{opacity:0}\n@media(max-width:1550px),(max-height:830px){#prism .prism-brand{bottom:.5%;font-size:10px}#prism .prism-brand svg{width:22px}}\n#prism canvas.prism-blend:not(.light){pointer-events:none;opacity:0;mix-blend-mode:normal;background:none;filter:none}\n#prism:not([data-theme=prism]) .prism-blend{display:none}\n#prism[data-theme=prism]{background:radial-gradient(ellipse at top left,rgba(var(--ice),.26),transparent 70%),radial-gradient(ellipse at bottom right,rgba(var(--ink),.38),transparent 70%),#0e0b21}\nhtml input.prism-skin{appearance:none!important;box-sizing:border-box;width:31px;height:17px;padding:2px;display:inline-flex;align-items:center;border-radius:20px;border:1px solid #ffffff45;background:#141928;cursor:pointer;transition:background .2s}\nhtml input.prism-skin:before{content:"";width:11px;height:11px;border-radius:50%;background:white;box-shadow:0 1px 3px #14102766;transition:transform .2s}\nhtml input.prism-skin:checked{background:linear-gradient(120deg,#35d4ec,#8063ff);box-shadow:0 0 10px #55baff5c}\nhtml input.prism-skin:checked:before{transform:translateX(14px)}\nhtml input.prism-skin:focus-visible{outline:2px solid #86dfff;outline-offset:2px}\n';
     css.textContent += `
 #prism a.prism-brand{pointer-events:auto;text-decoration:none;cursor:pointer}
 #prism a.prism-brand:is(:hover,:focus-visible) span{text-decoration:underline;text-underline-offset:3px}
