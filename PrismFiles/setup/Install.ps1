@@ -231,6 +231,58 @@ function Remove-PrismExtraction {
     [array]::Reverse($dirs)
     foreach ($dir in $dirs) { [IO.Directory]::Delete($dir,$false) }
 }
+# created by prism.macroworks.co.uk
+# The previous updater executes this release's installer, including on the first upgrade.
+function Get-PrismSpotify {
+    $session = [Diagnostics.Process]::GetCurrentProcess().SessionId
+    Get-Process -Name Spotify -ErrorAction SilentlyContinue | Where-Object {
+        $_.SessionId -eq $session -and $_.Path -eq $spotify
+    }
+}
+function Restart-PrismPlayback {
+    if (!$inAppUpdate -or !$updating) { return }
+    # Never stop a replacement instance already launched by Spicetify apply.
+    $old = @($beforeUpdate | Where-Object { !$_.HasExited })
+    if ($old.Count) {
+        foreach ($app in $old) {
+            try { if ($app.MainWindowHandle -ne [IntPtr]::Zero) { [void]$app.CloseMainWindow() } }
+            catch [InvalidOperationException] {}
+        }
+        $wait = [Diagnostics.Stopwatch]::StartNew()
+        while ($wait.ElapsedMilliseconds -lt 1600 -and ($old | Where-Object { !$_.HasExited })) {
+            Start-Sleep -Milliseconds 80
+        }
+        # Closing the window can leave Spotify running in the tray.
+        foreach ($app in $old) {
+            try {
+                if (!$app.HasExited -and $app.Path -eq $spotify) {
+                    $app.Kill()
+                    if (!$app.WaitForExit(3000)) { throw 'Spotify did not exit.' }
+                }
+            } catch [InvalidOperationException] {}
+        }
+    }
+    if (Get-PrismSpotify) { return }
+    # Pulse checks for Spotify once per second. Let the old helper release its
+    # single-instance lock and library before running the desktop shortcut target.
+    $wait = [Diagnostics.Stopwatch]::StartNew()
+    while ($wait.ElapsedMilliseconds -lt 2400) {
+        $pulse = $null
+        if (![Threading.Mutex]::TryOpenExisting('Local\SpotifyPulse17865',[ref]$pulse)) { break }
+        $pulse.Dispose()
+        Start-Sleep -Milliseconds 80
+    }
+    if (Get-PrismSpotify) { return }
+    Start-Process -FilePath "$target\Prism.exe" -WorkingDirectory $target -WindowStyle Hidden
+    $wait.Restart()
+    while ($wait.ElapsedMilliseconds -lt 4000) {
+        if (Get-PrismSpotify) { return }
+        Start-Sleep -Milliseconds 150
+    }
+    # The launcher can see Spotify in a different Windows session and skip opening it.
+    if (!(Get-PrismSpotify)) { Start-Process -FilePath $spotify }
+}
+
 $inAppUpdate = [bool]$Destination -and !$StageOnly
 if (!$Destination -and !$StageOnly) { $detected = Find-PrismInstall; $Destination = Choose-Folder }
 if (!$Destination) { exit 0 }
@@ -242,6 +294,7 @@ if (($target.TrimEnd('\') + '\').StartsWith(($packageRoot.TrimEnd('\') + '\'),[S
     throw 'Choose an installation folder outside the extracted setup folder.'
 }
 $updating = !$StageOnly -and (Test-PrismInstall $target)
+if ($inAppUpdate -and $updating) { $beforeUpdate = @(Get-PrismSpotify) }
 $changed = New-Object 'System.Collections.Generic.List[string]'
 if ($updating) {
     $target = $target.TrimEnd('\')
@@ -262,6 +315,7 @@ Push-Location -LiteralPath $target
 try {
     if ($updating -and $inAppUpdate -and (Install-PrismFrontend)) {
         Write-Host 'Prism frontend updated in place.'
+        Restart-PrismPlayback
         try { Remove-PrismExtraction } catch { Write-Warning 'Verified extraction retained.' }
         return
     }
@@ -357,6 +411,7 @@ try {
     $watch.WorkingDirectory = $target
     $watch.Save()
     Start-Process -FilePath "$target\Prism.exe" -ArgumentList '--watch' -WorkingDirectory $target -WindowStyle Hidden
+    Restart-PrismPlayback
     if (!$inAppUpdate) { [Windows.Forms.MessageBox]::Show('Open Spotify normally. Click Prism in the playback bar for fullscreen. The Spotify + Prism desktop shortcut is a backup.' + $pinNote,'Prism installed') | Out-Null }
 } catch {
     if ($updating -and !$applied -and $changed.Count) {

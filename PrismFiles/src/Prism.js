@@ -4869,7 +4869,7 @@ THE SOFTWARE.
         starting: "Preparing…",
         downloading: "Downloading…",
         verifying: "Verifying…",
-        installing: "Installing…",
+        installing: "Installing and restarting…",
         failed: "Retry",
       };
       let state = "idle",
@@ -4938,7 +4938,7 @@ THE SOFTWARE.
           ? (state === "failed" ? "Update failed. Retry" : "Update") +
             " Prism " +
             version +
-            ". Settings and lyrics stay saved. Spotify may restart."
+            ". Settings and lyrics stay saved. Spotify restarts automatically."
           : state === "idle"
             ? "Start Spotify + Prism to check for updates"
             : busy
@@ -4954,7 +4954,7 @@ THE SOFTWARE.
           item.action.disabled =
             !canInstall && !(item === settings && ["current", "offline"].includes(state));
           item.label.textContent =
-            (item === settings && !version ? "Prism 16.18 · " : "") +
+            (item === settings && !version ? "Prism 16.19 · " : "") +
             labels[state] +
             (canInstall && item !== bar ? " " + version : "");
         }
