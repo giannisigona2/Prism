@@ -40,6 +40,67 @@ function Stop-PrismHelpers {
         }
     }
 }
+# created by prism.macroworks.co.uk
+# A running helper reads Update.ps1 afresh on every check. Keep its sockets
+# and the watcher alive when the release only changes the UI and updater.
+function Install-PrismFrontend {
+    $profile = if (Test-Path -LiteralPath "$target\config\config-xpui.ini") { "$target\config" } else { "$env:APPDATA\spicetify" }
+    $config = Join-Path $profile 'config-xpui.ini'
+    $live = Join-Path $env:APPDATA 'Spotify\Apps\xpui\extensions\Prism.js'
+    $extension = Join-Path $profile 'Extensions\Prism.js'
+    if (!(Test-Path -LiteralPath $config -PathType Leaf) -or
+        !(Select-String -LiteralPath $config -Pattern '^\s*extensions\s*=.*\bPrism\.js\b' -Quiet)) { return $false }
+    $js = Join-Path $target 'src\Prism.js'
+    $worker = Join-Path $target 'src\Update.ps1'
+    $paths = @($js,$extension,$live,$worker)
+    foreach ($path in $paths) {
+        if (!(Test-Path -LiteralPath $path -PathType Leaf)) { return $false }
+        $item = Get-Item -LiteralPath $path -Force
+        while ($item) {
+            if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Linked update path' }
+            if ($item -is [IO.FileInfo]) { $item = $item.Directory } else { $item = $item.Parent }
+        }
+    }
+    $old = (Get-FileHash -LiteralPath $js).Hash
+    foreach ($copy in $extension,$live) {
+        if ((Get-FileHash -LiteralPath $copy).Hash -ne $old) { return $false }
+    }
+    foreach ($file in 'src\Pulse.cs','src\formats.cjs','src\lookup.cjs','src\server.cjs','assets\prism.ico','assets\prism.svg','package.json','package-lock.json','NOTICE','LICENSE') {
+        if ((Get-FileHash -LiteralPath "$source\$file").Hash -ne (Get-FileHash -LiteralPath "$target\$file").Hash) { return $false }
+    }
+    Run-Checked "$target\runtime\node.exe" @('--check',"$source\src\Prism.js") | Out-Null
+    [void][scriptblock]::Create([IO.File]::ReadAllText("$source\src\Update.ps1"))
+    $id = [guid]::NewGuid().ToString('N')
+    $count = 0
+    $committed = $false
+    try {
+        foreach ($path in $paths) {
+            $from = Join-Path "$source\src" ([IO.Path]::GetFileName($path))
+            [IO.File]::Copy($from,"$path.$id.new")
+            if ((Get-FileHash -LiteralPath "$path.$id.new").Hash -ne (Get-FileHash -LiteralPath $from).Hash) { throw 'Staging failed' }
+        }
+        foreach ($path in $paths) {
+            [IO.File]::Replace("$path.$id.new",$path,"$path.$id.bak")
+            $count++
+        }
+        $committed = $true
+    } catch {
+        for ($i=$count-1;$i -ge 0;$i--) {
+            $path = $paths[$i]
+            [IO.File]::Copy("$path.$id.bak",$path,$true)
+            [IO.File]::Delete("$path.$id.bak")
+        }
+        throw
+    } finally {
+        foreach ($path in $paths) {
+            try {
+                [IO.File]::Delete("$path.$id.new")
+                if ($committed) { [IO.File]::Delete("$path.$id.bak") }
+            } catch { Write-Warning 'Prism retained an update backup.' }
+        }
+    }
+    return $true
+}
 function Install-PrismUpdate {
     if ((Get-FileHash -LiteralPath "$source\package-lock.json").Hash -ne (Get-FileHash -LiteralPath "$target\package-lock.json").Hash) {
         throw 'This build requires a different dependency set. No files have been changed.'
@@ -186,6 +247,11 @@ foreach ($item in 'src','assets','package.json','package-lock.json','LICENSE','N
 }
 Push-Location -LiteralPath $target
 try {
+    if ($updating -and $inAppUpdate -and (Install-PrismFrontend)) {
+        Write-Host 'Prism frontend updated in place.'
+        try { Remove-PrismExtraction } catch { Write-Warning 'Verified extraction retained.' }
+        return
+    }
     if ($updating) { Install-PrismUpdate } else {
     $version = 'node-v24.24.0-win-x64'
     Fetch-Zip "https://nodejs.org/dist/v24.24.0/$version.zip" '97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc' $target

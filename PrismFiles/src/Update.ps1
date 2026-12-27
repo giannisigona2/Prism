@@ -6,7 +6,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-$installed = '16.2'
+$installed = '16.3'
 $installRoot = Split-Path -Parent $PSScriptRoot
 function Get-PrismRelease($release, $current) {
     if ($release.draft -or $release.prerelease -or $release.tag_name -cnotmatch '^v(\d+\.\d+(?:\.\d+)?)$') { return }
@@ -40,8 +40,22 @@ function Invoke-PrismUpdate {
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     $release = Invoke-RestMethod -Uri 'https://api.github.com/repos/giannisigona2/Prism/releases/latest' -TimeoutSec 12 -Headers @{'User-Agent'="Prism/$installed"}
     $package = Get-PrismRelease $release $installed
+    # Only cache a ZIP. Always re-check the offer against GitHub and verify
+    # the private copy again before extraction on the user's click.
+    if ($package) {
+        $cache = Join-Path ([IO.Path]::GetTempPath()) ("Prism-offer-"+$package.Hash+".zip")
+    }
     if ($Mode -eq 'Check') {
         if ($package) {
+            if (![IO.File]::Exists($cache)) {
+                $part = [IO.Path]::GetTempFileName()
+                try {
+                    Invoke-WebRequest -UseBasicParsing -Uri $package.Url -OutFile $part -TimeoutSec 8
+                    if ((Get-Item -LiteralPath $part).Length -eq $package.Length -and (Get-FileHash -LiteralPath $part).Hash -eq $package.Hash) {
+                        [IO.File]::Move($part,$cache)
+                    }
+                } catch { } finally { [IO.File]::Delete($part) }
+            }
             [Console]::WriteLine((@{ version=$package.Version; hash=$package.Hash } | ConvertTo-Json -Compress))
         } else {
             [Console]::WriteLine('{}')
@@ -58,8 +72,20 @@ function Invoke-PrismUpdate {
     $zip=Join-Path $temp 'download.zip'
     $dir=Join-Path $temp 'release'
     try {
-        [Console]::WriteLine('downloading')
-        Invoke-WebRequest -UseBasicParsing -Uri $package.Url -OutFile $zip -TimeoutSec 60
+        if ([IO.File]::Exists($cache)) {
+            try {
+                $entry = Get-Item -LiteralPath $cache -Force
+                if (!($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) -and $entry.Length -eq $package.Length) {
+                    [IO.File]::Copy($cache,$zip)
+                    if ((Get-FileHash -LiteralPath $zip).Hash -ne $package.Hash) { [IO.File]::Delete($zip) }
+                    [IO.File]::Delete($cache)
+                }
+            } catch { [IO.File]::Delete($zip) }
+        }
+        if (![IO.File]::Exists($zip)) {
+            [Console]::WriteLine('downloading')
+            Invoke-WebRequest -UseBasicParsing -Uri $package.Url -OutFile $zip -TimeoutSec 30
+        }
         [Console]::WriteLine('verifying')
         Expand-PrismUpdate $package $zip $dir
         [Console]::WriteLine('installing')

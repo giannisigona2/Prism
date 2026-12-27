@@ -4418,6 +4418,13 @@ THE SOFTWARE.
         if (!Object.hasOwn(labels, message.state)) return;
         const was = state;
         state = message.state;
+        // A successful in-place update keeps the library connection alive.
+        // Only reload after this UI actually observed installation finish.
+        if (was === "installing" && state === "current") {
+          surprise.close();
+          window.location.reload();
+          return;
+        }
         version = /^\d+\.\d+(?:\.\d+)?$/.test(message.version || "") ? message.version : "";
         paint();
         if (!el.hidden && was !== state && ["ready", "failed"].includes(state)) wake();
@@ -4446,7 +4453,7 @@ THE SOFTWARE.
           item.action.disabled =
             !canInstall && !(item === settings && ["current", "offline"].includes(state));
           item.label.textContent =
-            (item === settings && !version ? "Prism 16.2 · " : "") +
+            (item === settings && !version ? "Prism 16.3 · " : "") +
             labels[state] +
             (canInstall && item !== bar ? " " + version : "");
         }
