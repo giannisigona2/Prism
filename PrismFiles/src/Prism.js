@@ -301,6 +301,10 @@
       if (art) colors(key, art, url, revision);
       else palette("#59ceff", "#9b56ff");
       restTitle.textContent = title;
+      restTitle.style.setProperty(
+        "--portrait-title",
+        Math.min(78, 470 / Math.sqrt(Math.max(1, title.length))) + "px",
+      );
       restTitle.style.fontSize =
         "min(10vh, " + Math.min(5.8, 34 / Math.sqrt(Math.max(1, title.length))) + "vw)";
       cover.classList.toggle("empty", !url);
@@ -2287,7 +2291,7 @@ THE SOFTWARE.
       cameraTrack = "",
       pulse = 0,
       pulseTime = -1;
-    function poseWord(motion, time, progress, energy, w, h, strength, flight = 0) {
+    function poseWord(motion, time, progress, energy, w, h, strength, flight = 0, portraitMode = false) {
       const enabled = !soft;
       const dt = time - pulseTime;
       if (!enabled || dt < 0 || dt > 0.32 || cameraTrack !== uri) pulse = enabled ? energy : 0;
@@ -2295,7 +2299,7 @@ THE SOFTWARE.
       pulseTime = time;
       const target = wobblePose(time, progress, pulse, enabled ? strength : 0);
       target.lens = Math.max(1.34 * h, 1.14 * w);
-      target.sleeve = sceneName === "sleeve" && theme === "prism" && enabled ? 20 : 0;
+      target.sleeve = !portraitMode && sceneName === "sleeve" && theme === "prism" && enabled ? 20 : 0;
       target.tail = motion >= 0 ? 0 : 1;
       const now = performance.now();
       if (!enabled || cameraTrack !== uri) {
@@ -2347,20 +2351,29 @@ THE SOFTWARE.
       camera = enabled ? target : null;
       const lens = enabled ? Math.round(target.lens) + "px" : "";
       if (stage.style.perspective !== lens) stage.style.perspective = lens;
-      const offset = target.sleeve - (enabled && theme === "prism" && sceneName === "sleeve" ? 20 : 0);
+      const offset = portraitMode
+        ? 0
+        : target.sleeve - (enabled && theme === "prism" && sceneName === "sleeve" ? 20 : 0);
       stage.style.translate = offset ? offset + "vw" : "";
       let { dx, dy, rx, ry, rz, z } = target;
       if (enabled && flight > 0) {
         // Apply after the cut blend so the outgoing camera never inherits a second push.
         const side = target.sleeve / 20;
-        const room = motion >= 0 ? 0.69 : 0.775;
+        const room = portraitMode ? (motion >= 0 ? 0.64 : 0.7) : motion >= 0 ? 0.69 : 0.775;
         const gain =
           1 +
           flight *
             Math.max(
               0.05,
               Math.min(
-                (motion >= 0 ? 0.52 : 0.81) - 0.52 * side,
+                (portraitMode && sceneName === "sleeve"
+                  ? 0.34
+                  : portraitMode && (sceneName === "supernova" || sceneName === "echo")
+                    ? 0.46
+                    : motion >= 0
+                      ? 0.52
+                      : 0.81) -
+                  0.52 * side,
                 (room - (room - 0.44) * side) / wordFraction - 1,
               ),
             );
@@ -2373,7 +2386,11 @@ THE SOFTWARE.
         rz *= center;
       }
       const zoom = target.zoom * (1 - Math.max(0, offset) * (motion >= 0 ? 0.011 : 0.017));
-      line.style.transform = `translate3d(${dx}vw,${dy}vh,${z}px) rotateZ(${rz}deg) rotateY(${ry}deg) rotateX(${rx}deg) scale(${zoom})`;
+      if (portraitMode) {
+        dx *= 0.72;
+        dy *= sceneName === "sleeve" ? 0.24 : 0.46;
+      }
+      line.style.transform = `translate3d(${(dx * w) / 100}px,${(dy * h) / 100}px,${z}px) rotateZ(${rz}deg) rotateY(${ry}deg) rotateX(${rx}deg) scale(${zoom})`;
       return target.tail;
     }
     const dissolve = document.createElement("canvas"),
@@ -4035,6 +4052,7 @@ THE SOFTWARE.
         oldWord = undefined;
         seq = row?.text && row.text !== "♪" ? cue(row) : [];
         caption.replaceChildren();
+        caption.style.removeProperty("--creator-caption");
         const i = lyrics.indexOf(row);
         q(".up").textContent = lyrics[i - 1]?.text || "";
         q(".down").textContent = lyrics[i + 1]?.text || "";
@@ -4051,6 +4069,13 @@ THE SOFTWARE.
           s.node = document.createElement("span");
           s.node.textContent = s.word;
           caption.append(s.node, " ");
+        }
+        if (creator && row?.slots?.length) {
+          const size = Math.min(
+            38,
+            Math.max(14, Math.floor(310 / Math.sqrt(Math.max(1, row.text.length)))),
+          );
+          caption.style.setProperty("--creator-caption", size + "px");
         }
       }
       const focus = row?.text ? at(seq, time) : null;
@@ -4087,21 +4112,36 @@ THE SOFTWARE.
             });
         }
         hero.dataset.echo = hero.textContent = tail.textContent = word;
-        line.style.fontSize = Math.min(h * 0.218, w * 0.151) + "px";
+        const baseSize = creator
+          ? s?.line
+            ? 100
+            : sceneName === "sleeve"
+              ? 112
+              : sceneName === "supernova" || sceneName === "echo"
+                ? 145
+                : 163
+          : Math.min(h * 0.218, w * 0.151);
+        line.style.fontSize = baseSize + "px";
         const width = Math.max(1, hero.offsetWidth);
         const ratio = Math.min(
           1,
           (w *
-            (sceneName === "sleeve"
-              ? 0.413
-              : theme === "prism" && !soft && s && !s.line && kinetic.includes(sceneName)
-                ? 0.54
-                : 0.665)) /
+            (creator
+              ? s?.line
+                ? 0.78
+                : kinetic.includes(sceneName)
+                  ? 0.55
+                  : 0.62
+              : sceneName === "sleeve"
+                ? 0.413
+                : theme === "prism" && !soft && s && !s.line && kinetic.includes(sceneName)
+                  ? 0.54
+                  : 0.665)) /
             width,
           (h * 0.37) / Math.max(1, hero.offsetHeight),
         );
         wordFraction = (width * ratio) / w;
-        if (ratio < 1) line.style.fontSize = Math.min(h * 0.218, w * 0.151) * ratio + "px";
+        if (ratio < 1) line.style.fontSize = baseSize * ratio + "px";
         if (s && !s.line)
           typeMotion(
             hero,
@@ -4112,7 +4152,10 @@ THE SOFTWARE.
           );
         if (s?.line) {
           let size = parseFloat(getComputedStyle(line).fontSize);
-          while (hero.offsetHeight > h * 0.39 && size > 16) {
+          while (
+            hero.offsetHeight > h * (creator ? (sceneName === "sleeve" ? 0.105 : 0.18) : 0.39) &&
+            size > 16
+          ) {
             size *= 0.87;
             line.style.fontSize = size + "px";
           }
@@ -4137,6 +4180,7 @@ THE SOFTWARE.
         h,
         s?.line ? 0.46 : s ? 1 : 0.62,
         s && !s.line ? flight : 0,
+        creator,
       );
       stage.style.transform = soft ? "none" : `scale(${1 + 0.024 * pulse})`;
       line.style.opacity = 1;
@@ -4260,9 +4304,9 @@ THE SOFTWARE.
         const end =
           "translate3d(" +
           direction * (i % 2 ? -1 : 1) * (big ? 19 : 7) +
-          "vw," +
+          (creator ? "cqw," : "vw,") +
           (i % 2 ? 1 : -1) * (big ? 12 : 4) +
-          "vh,0) rotate(" +
+          (creator ? "cqh,0) rotate(" : "vh,0) rotate(") +
           direction * (i % 2 ? -1 : 1) * (big ? 16 : 7) +
           "deg) scale(" +
           (big ? 1.83 : 1.35) +
@@ -4396,8 +4440,8 @@ THE SOFTWARE.
         el.classList.toggle("from-rest", !resting);
       }
       connect();
-      const w = innerWidth,
-        h = innerHeight,
+      const w = creator ? 1080 : innerWidth,
+        h = creator ? 1920 : innerHeight,
         t = playTime;
       if (!w || !h) return;
 
@@ -4412,7 +4456,7 @@ THE SOFTWARE.
         motionSpeed += ((requested ? 1 : 0.42) - motionSpeed) * (1 - Math.exp(-dt / 0.32));
         motionTime += dt * motionSpeed;
       }
-      const scale = quality * Math.min(1, 1800 / w, 1120 / h);
+      const scale = creator ? 1 : quality * Math.min(1, 1800 / w, 1120 / h);
       const cw = Math.round(w * scale),
         ch = Math.round(h * scale);
       if (cv.width !== cw || cv.height !== ch) {
@@ -4621,6 +4665,93 @@ THE SOFTWARE.
           : null;
       if (!panel.hidden && !e.target.closest(".prefs,.options")) menu(false);
     });
+    // created by prism.macroworks.co.uk
+    // All scene layers share one 9:16 coordinate system. Only the preview is scaled.
+    const portrait = document.createElement("div");
+    portrait.className = "creator-frame";
+    portrait.hidden = true;
+    const promo = document.createElement("div");
+    promo.className = "creator-copy";
+    promo.innerHTML =
+      "<div>I made Spotify lyrics<br>look like <em>this.</em></div><div>Free on GitHub<span>prism.macroworks.co.uk</span></div>";
+    const leaveCreator = document.createElement("button");
+    leaveCreator.className = "leave-creator";
+    leaveCreator.textContent = "Exit Creator · C";
+    leaveCreator.onclick = () => setCreator(false);
+    el.append(portrait, leaveCreator);
+    const creatorRow = document.createElement("label");
+    creatorRow.innerHTML = 'Creator Mode · 9:16<input class="creator-switch" type="checkbox">';
+    panel.prepend(creatorRow);
+    const creatorSwitch = creatorRow.querySelector("input");
+    creatorSwitch.onchange = () => setCreator(creatorSwitch.checked);
+    let creator = false;
+    function fitCreator() {
+      if (!creator) return;
+      const scale = Math.min(innerWidth / 1080, innerHeight / 1920);
+      portrait.style.transform = "translate(-50%,-50%) scale(" + scale + ")";
+      leaveCreator.hidden = innerWidth - 1080 * scale < 320;
+    }
+    window.addEventListener("resize", fitCreator);
+    function setCreator(enabled) {
+      if (creator === enabled) return;
+      menu(false);
+      creator = creatorSwitch.checked = enabled;
+      creatorSwitch.blur();
+      el.classList.toggle("creator", enabled);
+      portrait.hidden = !enabled;
+      if (enabled) {
+        const layers = Array.from(el.children).filter((node) =>
+          node.matches(
+            ".mist,canvas,.scene,.caption,.ghost,.halo,.deck,.shutter,.guide,.prism-rest,.prism-count",
+          ),
+        );
+        portrait.append(...layers, promo);
+        fitCreator();
+      } else {
+        promo.remove();
+
+        el.prepend(...portrait.children);
+      }
+      for (const layer of [wing, dissolve]) layer.getAnimations().forEach((x) => x.cancel());
+      camera = origin = null;
+      sizeKey = "";
+      oldWord = undefined;
+      lastDraw = -1;
+      painter.reset();
+      wake();
+    }
+    css.textContent += `
+#prism .leave-creator,#prism .creator-frame[hidden]{display:none!important}
+#prism.creator{background:#070810!important;cursor:default}
+#prism.creator.idle{cursor:none}
+#prism.creator:not(.idle) .leave-creator:not([hidden]){position:absolute;display:block!important;top:18px;left:15px;z-index:12;padding:9px 13px;color:white;background:#161821;border:1px solid #ffffff32;border-radius:22px;font:600 13px Arial}
+#prism.creator :is(header,footer,.prism-brand,.prism-offline,.prism-release,.prism-resumed,.prism-volume-toast,.prism-fps){display:none!important}
+#prism .creator-frame{position:absolute;left:50%;top:50%;width:1080px;height:1920px;overflow:hidden;isolation:isolate;container-type:size;transform-origin:center;background:#050610}
+#prism .creator-copy{position:absolute;inset:0;z-index:20;pointer-events:none;font:900 76px/1.07 Arial,sans-serif;text-align:center;color:white;letter-spacing:-3.4px;text-shadow:0 4px 44px #030316}
+#prism .creator-copy div{position:absolute;left:4%;width:88%;top:16%}
+#prism .creator-copy em{color:#7ceaff}
+#prism .creator-copy div+div{top:73%;font-size:48px;letter-spacing:-1.4px}
+#prism .creator-copy span{display:block;color:#92ecff;font:600 32px Arial;letter-spacing:.2px;margin-top:14px}
+#prism.creator .creator-frame .scene{inset:0!important}
+#prism.creator .creator-frame .line.phrase{width:76cqw!important;white-space:normal;text-wrap:balance;overflow-wrap:anywhere}
+#prism.creator .creator-frame .caption{box-sizing:border-box;top:61.8%!important;bottom:auto!important;left:7%!important;right:7%!important;width:auto!important;text-align:center;font:750 var(--creator-caption,38px)/1.24 Arial,sans-serif!important;white-space:normal;overflow-wrap:anywhere;text-wrap:balance;max-height:none;transform:none;padding:8px 12px}
+#prism.creator .creator-frame .line.phrase .hero:before,#prism.creator .creator-frame .line.phrase .hero:after{display:none!important}
+#prism.creator:is([data-edit=echo],[data-edit=supernova]) .creator-frame .scene{inset:-5% 0 0!important}
+#prism.creator .creator-frame .caption{overflow-wrap:anywhere!important;white-space:normal!important}
+#prism.creator:is([data-edit=echo],[data-edit=supernova]) .creator-frame .caption{top:64%!important}
+#prism.creator .creator-frame .ghost{display:none}
+#prism.creator .creator-frame .guide{box-shadow:inset 0 0 12cqw #0006}
+#prism.creator .creator-frame .prism-count{top:8%;bottom:auto;font-size:30px}
+#prism.creator .creator-frame .halo{width:80cqw;height:80cqw}
+#prism.creator[data-edit=poster] .creator-frame .halo{width:77cqw;height:96cqw}
+#prism.creator[data-edit=sleeve] .creator-frame .halo,#prism.creator.at-rest .creator-frame .halo{width:32cqw;height:32cqw;left:50%;top:36%;box-shadow:0 24px 74px #0008,14px 14px rgba(var(--ink),.6),28px 28px rgba(var(--ice),.2)}
+#prism.creator[data-edit=sleeve] .creator-frame .scene{inset:9% 0 0!important}
+#prism.creator .creator-frame .rest-stack{left:8%;right:8%;top:56%}
+#prism.creator .creator-frame .rest-title{font-size:var(--portrait-title,66px)!important}
+#prism.creator .rest-bars{gap:12px;margin-top:32px}
+#prism.creator .rest-bars i{width:16px;height:60px}
+#prism.creator .creator-frame .deck{inset:0!important}
+`;
     const capRow = document.createElement("label");
     capRow.className = "cap-row";
     capRow.textContent = "FPS cap";
@@ -4764,6 +4895,7 @@ THE SOFTWARE.
     function toggle() {
       expand.hidden = true;
       if (!el.hidden) {
+        if (creator) setCreator(false);
         echoes.forEach((x) => x.remove());
         echoes = [];
         menu(false);
@@ -4814,6 +4946,21 @@ THE SOFTWARE.
     window.addEventListener(
       "keydown",
       (e) => {
+        if (
+          !el.hidden &&
+          e.code === "KeyC" &&
+          !e.altKey &&
+          !e.metaKey &&
+          !e.ctrlKey &&
+          !e.shiftKey &&
+          !e.target?.isContentEditable &&
+          !e.target?.closest?.("textarea,select,input[type=text]")
+        ) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          if (!e.repeat) setCreator(!creator);
+          return;
+        }
         if (!el.hidden && !panel.hidden && e.key === "Escape") {
           e.preventDefault();
           e.stopPropagation();
@@ -4871,7 +5018,7 @@ THE SOFTWARE.
       "#prism .prism-offline:not([hidden]){position:absolute;z-index:10;top:1%;left:50%;transform:translateX(-50%);max-width:94%;width:max-content;text-align:center;background:#261c15f7;border:1px solid #ffbd6366;border-radius:16px;padding:4px 12px;font:600 clamp(10px,1vw,14px) system-ui;color:#ffdda5}";
     let disconnectedAt = Date.now();
     // created by prism.macroworks.co.uk
-    const releaseLabel = "Prism 16.20 · ",
+    const releaseLabel = "Prism 16.21 · ",
       releaseVersion = releaseLabel.split(" ")[1];
     // created by prism.macroworks.co.uk
     // Only a confirmed in-app update can arm this short-lived, single-use handoff.

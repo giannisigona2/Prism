@@ -181,3 +181,31 @@ require("node:test")("FPS pacing respects each cap and slower displays without c
     }
   }
 });
+require("node:test")(
+  "Portrait preview preserves 9:16 on landscape, portrait and square displays",
+  () => {
+    const fit = new Function(
+      "innerWidth",
+      "innerHeight",
+      "const creator=true,portrait={style:{}},leaveCreator={};" +
+        src.slice(
+          src.indexOf("function fitCreator("),
+          src.indexOf('window.addEventListener("resize", fitCreator'),
+        ) +
+        ";fitCreator();return [portrait.style.transform,leaveCreator.hidden]",
+    );
+    for (const [w, h] of [
+      [1920, 1080],
+      [1366, 768],
+      [540, 960],
+      [1080, 1920],
+      [1080, 2350],
+      [900, 900],
+    ]) {
+      const [transform, hide] = fit(w, h);
+      const factor = Number(transform.match(/scale\(([0-9.]+)\)/)[1]);
+      assert.equal(factor, Math.min(w / 1080, h / 1920));
+      assert.equal(hide, w - 1080 * factor < 320);
+    }
+  },
+);
