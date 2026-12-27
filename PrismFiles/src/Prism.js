@@ -873,6 +873,10 @@
     }
 
     palette("#59ceff", "#9b56ff");
+    // Warm the shader on a tiny surface before the first fullscreen draw.
+    try {
+      paint(16, 16, 0, 0, 0, 0, 0, true, "sleeve", a, b);
+    } catch {}
     const draw = makeWaves(cv),
       caption = q(".caption"),
       signal = q(".signal"),
@@ -886,9 +890,7 @@
       oldWord,
       oldRow,
       seq = [];
-    let quality = 1,
-      slowFrames = 0,
-      fastFrames = 0;
+    let quality = 1;
     let sizeKey = "",
       lastDraw = -1,
       active = false;
@@ -2584,11 +2586,27 @@ THE SOFTWARE.
         quiet = 0,
         priorLine,
         armed = false;
-      return function step({ uri, t, dt, bass, hit, drop, level, grid, playing, soft, row, live }) {
+      let resumeUntil = -1;
+      return function step({
+        uri,
+        t,
+        dt,
+        bass,
+        hit,
+        drop,
+        level,
+        grid,
+        playing,
+        soft,
+        row,
+        live,
+        sleeve,
+      }) {
         if (key !== uri || t < lastT - 0.06 || t - lastT > 0.65) {
           key = uri;
           lastCut = t;
           peak = -20;
+          resumeUntil = -1;
           lastAttack = -10;
           period = 0.5;
           lastGrid = -1;
@@ -2600,6 +2618,15 @@ THE SOFTWARE.
           armed = false;
         }
         lastT = t;
+        // Adopt the cover as a real shot, preserving the sequence index for the next cut.
+        if (sleeve) {
+          scene = "sleeve";
+          lastCut = t;
+          resumeUntil = t + 1.65;
+          count = 0;
+          peak = -20;
+          priorLine = row;
+        }
         if (!playing)
           return {
             scene,
@@ -2640,7 +2667,7 @@ THE SOFTWARE.
         }
         const age = t - peak;
         const impact = soft ? 0 : Math.max(drop * 0.6, Math.exp(-age / 0.86));
-        if (!soft && burst) {
+        if (!soft && burst && t >= resumeUntil) {
           scene = "supernova";
           count = 0;
           lastCut = t;
@@ -2650,7 +2677,7 @@ THE SOFTWARE.
           count = 0;
         } else if (
           scene !== "supernova" &&
-          ((scene === "sleeve" && elapsed > (soft ? 9 : 5)) ||
+          (elapsed > (soft ? 9 : scene === "sleeve" ? 4.25 : 5.5) ||
             (attack &&
               elapsed > (soft ? 5 : 1.65) &&
               (count >= (soft ? 8 : 4) || fresh || elapsed > 3.8)) ||
@@ -3609,6 +3636,7 @@ THE SOFTWARE.
                   ctx.setTransform(1, 0, 0, 1, 0, 0);
                   ctx.clearRect(0, 0, cv.width, cv.height);
                   ctx.drawImage(bitmap, 0, 0);
+                  painted = true;
                 } finally {
                   ctx.restore();
                 }
@@ -3797,8 +3825,8 @@ THE SOFTWARE.
       const box = rest.querySelector(".rest-bars").getBoundingClientRect();
       resumed.style.left = box.left + box.width / 2 + "px";
       resumed.style.top = box.top + box.height / 2 + "px";
-      playFlash = resumed.animate([{ opacity: 1 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }], {
-        duration: 1000,
+      playFlash = resumed.animate([{ opacity: 0.72 }, { opacity: 0.26, offset: 0.44 }, { opacity: 0 }], {
+        duration: 300,
       });
     }
     let pausedAt = null,
@@ -3846,7 +3874,7 @@ THE SOFTWARE.
 #prism .prism-rest{position:absolute;inset:0;z-index:2;pointer-events:none;opacity:0;visibility:hidden;transition:opacity .18s ease-out,visibility 0s .18s}
 #prism .prism-rest.visible{visibility:visible;opacity:1;transition:opacity .48s ease-in-out}
 #prism.from-rest :is(.scene,.caption,.ghost){transition:opacity .18s ease-out}
-#prism.at-rest :is(.scene,.caption,.ghost){opacity:0!important;transition:opacity .34s ease-in}
+#prism.coasting :is(.scene,.caption,.ghost),#prism.at-rest :is(.scene,.caption,.ghost){opacity:0!important;transition:opacity .34s ease-in}
 #prism .rest-stack{position:absolute;left:45%;right:5%;top:50%;transform:translateY(-50%);text-align:center;color:white}
 #prism .rest-title{font:italic 1000 5.8vw/1.03 "Arial Black",Arial,sans-serif;letter-spacing:-.05em;text-transform:uppercase;text-wrap:balance;overflow-wrap:anywhere;text-shadow:0 .045em rgb(var(--ink)),0 .08em .22em #0008,0 0 .46em rgba(var(--ice),.36);display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;padding:.12em}
 #prism .rest-bars{display:flex;justify-content:center;gap:1.15vmin;margin-top:3.6vmin;transform:skewX(-10deg)}
@@ -3865,6 +3893,8 @@ THE SOFTWARE.
 #prism.at-rest .halo{left:50%;top:34%;width:min(55vw,34vh);height:min(55vw,34vh)}
 #prism .rest-stack{left:7%;right:7%;top:67%}
 }
+#prism .prism-fps{display:none;position:absolute;left:2vw;bottom:3vh;z-index:11;pointer-events:none;padding:6px 10px;border-radius:9px;color:rgb(var(--ice));background:#080913cf;border:1px solid rgba(var(--ice),.34);font:600 13px/1.2 Consolas,monospace}
+#prism.developer .prism-fps{display:block}
 #prism .prism-resumed{position:absolute;z-index:3;opacity:0;pointer-events:none;width:4.8vmin;height:5.6vmin;transform:translate(-50%,-50%) skewX(-10deg);filter:drop-shadow(0 2px 3px #0009) drop-shadow(0 0 1vmin rgba(var(--ice),.5))}
 #prism.from-rest .rest-bars{visibility:hidden}
 #prism .prism-volume-toast{position:absolute;left:50%;top:14%;z-index:12;pointer-events:none;display:flex;align-items:center;gap:13px;color:rgb(var(--ice));padding:12px 18px;border-radius:32px;border:1px solid rgba(var(--ice),.38);background:linear-gradient(115deg,rgba(var(--ink),.24),transparent),#090b16eb;box-shadow:0 6px 26px #0005;opacity:0;transform:translate(-50%,-6px);transition:opacity .16s,transform .16s}
@@ -3919,6 +3949,8 @@ THE SOFTWARE.
         sceneName = next;
         transition++;
         el.dataset.edit = next;
+        if (resting && !soft && next === "sleeve")
+          cover.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 440, easing: "ease-in-out" });
         oldWord = undefined;
         sizeKey = "";
         if (!soft) {
@@ -3934,7 +3966,7 @@ THE SOFTWARE.
               (soft ? 0 : Math.sin(t * 1.43 + i * 2) * 6 + hit * 3 * (i % 2 ? 1 : -1)) +
               "%) scale(1.12)"),
         );
-      cover.style.setProperty("--kick", hit.toFixed(3));
+      cover.style.setProperty("--kick", (next === "sleeve" ? coverKick : hit).toFixed(3));
       mist.style.setProperty("--blast", impact.toFixed(3));
     }
 
@@ -4243,7 +4275,49 @@ THE SOFTWARE.
     }
     css.textContent +=
       "#prism .prism-wake{position:absolute;inset:0;pointer-events:none;color:transparent;opacity:0;white-space:nowrap;text-shadow:none;letter-spacing:inherit}#prism:is([data-edit=helix],[data-edit=shatter],[data-edit=slipstream]) canvas:not(.light){opacity:.98}#prism:is([data-edit=helix],[data-edit=shatter],[data-edit=slipstream]) .light{opacity:.65}";
-    let failures = 0;
+    // Count distinct display intervals with an actual canvas commit, including worker frames.
+    const fpsLabel = document.createElement("div");
+    fpsLabel.className = "prism-fps";
+    fpsLabel.textContent = "— FPS";
+    el.append(fpsLabel);
+    let painted = false,
+      sampleStart = 0,
+      samples = 0,
+      low = 0,
+      highRate = 0;
+    function measureFrames(now) {
+      if (!sampleStart || document.hidden || now - sampleStart > 1800) {
+        sampleStart = now;
+        samples = low = highRate = 0;
+        painted = false;
+        return;
+      }
+      if (painted) samples++;
+      painted = false;
+      const elapsed = now - sampleStart;
+      if (elapsed < 1000) return;
+      const fps = Math.round((samples * 1000) / elapsed);
+      if (dev.checked) fpsLabel.textContent = fps + " FPS";
+      sampleStart = now;
+      samples = 0;
+      low = fps < 59 ? low + 1 : 0;
+      highRate = fps >= 60 ? highRate + 1 : 0;
+      if (low >= 2 || (low && fps < 45)) {
+        quality = Math.max(0.55, quality - 0.1);
+        low = 0;
+      } else if (highRate >= 12) {
+        quality = Math.min(1, quality + 0.05);
+        highRate = 0;
+      }
+    }
+    let motionTime = 0,
+      motionSpeed = 1,
+      visualTrack = "",
+      failures = 0;
+    const energyTail = { hit: 0, bass: 0, drop: 0, high: 0, level: 0 };
+    let coverKick = 0,
+      lastPunch = 0,
+      lastImpact = 0;
     function render() {
       if (el.hidden) return;
       frame = requestAnimationFrame(render);
@@ -4272,6 +4346,15 @@ THE SOFTWARE.
         playing = requested && !transportClock.hold;
       prev = now;
       const wasResting = resting;
+      el.classList.toggle(
+        "coasting",
+        !requested &&
+          pausedAt !== null &&
+          now - pausedAt > 700 &&
+          !resting &&
+          sceneName !== "sleeve" &&
+          !soft,
+      );
       pauseScreen(requested, now);
       if (wasResting !== resting) {
         playFlash?.cancel();
@@ -4284,20 +4367,17 @@ THE SOFTWARE.
         h = innerHeight,
         t = playTime;
       if (!w || !h) return;
-      if ((playing || (resting && !soft)) && dt > 0.029) {
-        slowFrames++;
-        fastFrames = 0;
-      } else if ((playing || (resting && !soft)) && dt < 0.019) {
-        fastFrames++;
-        slowFrames = Math.max(0, slowFrames - 1);
-      }
-      if (slowFrames > 8) {
-        quality = Math.max(0.67, quality - 0.11);
-        slowFrames = 0;
-      }
-      if (fastFrames > 360) {
-        quality = Math.min(1, quality + 0.11);
-        fastFrames = 0;
+      measureFrames(now);
+      // The visual clock coasts across a pause. Cues and beat positions still use Spotify time.
+      if (visualTrack !== uri) {
+        visualTrack = uri;
+        motionTime = t;
+        motionSpeed = 1;
+        coverKick = lastPunch = lastImpact = 0;
+        for (const key in energyTail) energyTail[key] = 0;
+      } else {
+        motionSpeed += ((requested ? 1 : 0.42) - motionSpeed) * (1 - Math.exp(-dt / 0.32));
+        motionTime += dt * motionSpeed;
       }
       const scale = quality * Math.min(1, 1800 / w, 1120 / h);
       const cw = Math.round(w * scale),
@@ -4326,9 +4406,9 @@ THE SOFTWARE.
             ),
           }
         : { hit: grid, level: energy, bass: energy * 0.55, drop: 0, high: grid * 0.6 };
-      const { hit, bass, drop, high, level } = playing
-        ? v
-        : { hit: 0, bass: 0, drop: 0, high: 0, level: 0 };
+      const decay = Math.exp(-dt / 0.17);
+      for (const key in energyTail) energyTail[key] = playing ? v[key] : energyTail[key] * decay;
+      const { hit, bass, drop, high, level } = energyTail;
       const name = live ? "LIVE AUDIO" : beats.length ? "BEAT GRID" : "AMBIENT";
       if (signal.textContent !== name) signal.textContent = name;
       signal.classList.toggle("live", live);
@@ -4349,24 +4429,32 @@ THE SOFTWARE.
         hit,
         drop,
         level,
+        sleeve: theme === "prism" && view === "Auto" && (resting || wasResting),
         grid: beat?.start,
         playing,
         soft,
         row: at(lyrics, vocalTime),
         live,
       });
-      cutTo(fx.scene, fx.impact, fx.punch, t, bass, drop, beat?.duration ?? fx.period);
-      if (sceneName === "orbit") cover.style.setProperty("--turn", (soft ? 0 : t * 23) + "deg");
-      if (requested || active || lastDraw !== t || last !== a || (resting && !soft)) {
+      if (!playing) {
+        fx.punch = lastPunch * decay;
+        fx.impact = lastImpact * decay;
+      }
+      lastPunch = fx.punch;
+      lastImpact = fx.impact;
+      coverKick += (fx.punch - coverKick) * (1 - Math.exp(-dt / (fx.punch > coverKick ? 0.05 : 0.14)));
+      cutTo(fx.scene, fx.impact, fx.punch, motionTime, bass, drop, beat?.duration ?? fx.period);
+      if (sceneName === "orbit") cover.style.setProperty("--turn", (soft ? 0 : motionTime * 23) + "deg");
+      if (!soft || requested || active || lastDraw !== t || last !== a) {
         last = a;
-        const motionDt = resting ? dt * 0.4 : dt;
+        const motionDt = dt * motionSpeed;
         const background = sceneName;
         try {
           const opt = {
             name: background,
             key: uri,
             uri,
-            t,
+            t: motionTime,
             dt: motionDt,
             bass,
             hit: fx.punch,
@@ -4378,7 +4466,7 @@ THE SOFTWARE.
             soft,
           };
           opt.theme = resting ? "prism" : theme;
-          opt.playing = playing;
+          opt.playing = playing || !soft;
           opt.drop = soft ? 0 : drop;
           opt.intense = background === "supernova";
           if (theme === "prism" && now >= paintRetry) {
@@ -4388,7 +4476,10 @@ THE SOFTWARE.
               paintRetry = now + 3000;
             }
           }
-          if (!painter.render(opt)) renderScene(ctx, draw, arena, depth, seasonDraw, opt);
+          if (!painter.render(opt)) {
+            renderScene(ctx, draw, arena, depth, seasonDraw, opt);
+            painted = true;
+          }
           lastDraw = t;
         } catch (err) {
           ctx.reset?.();
@@ -4622,7 +4713,7 @@ THE SOFTWARE.
         playFlash?.cancel();
         pauseScreen(true, 0);
         toast.classList.remove("show");
-        el.classList.remove("at-rest", "from-rest");
+        el.classList.remove("at-rest", "from-rest", "coasting");
         painter.stop();
         camera = origin = null;
         cancelAnimationFrame(frame);
@@ -4631,6 +4722,8 @@ THE SOFTWARE.
         return;
       }
       el.hidden = false;
+      sampleStart = 0;
+      fpsLabel.textContent = "— FPS";
       painter.start();
       lastDraw = -1;
       wake();
@@ -4806,7 +4899,7 @@ THE SOFTWARE.
           item.action.disabled =
             !canInstall && !(item === settings && ["current", "offline"].includes(state));
           item.label.textContent =
-            (item === settings && !version ? "Prism 16.16 · " : "") +
+            (item === settings && !version ? "Prism 16.17 · " : "") +
             labels[state] +
             (canInstall && item !== bar ? " " + version : "");
         }

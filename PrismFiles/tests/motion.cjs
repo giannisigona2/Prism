@@ -132,3 +132,31 @@ require("node:test")(
     ]);
   },
 );
+require("node:test")("Auto adopts Sleeve on resume and keeps cutting even without attacks", () => {
+  const make = new Function(
+    src.slice(src.indexOf("function dropFlight("), src.indexOf("let wordFraction")) +
+      src.slice(src.indexOf("function makeDirector("), src.indexOf("const director = makeDirector()")) +
+      ";return makeDirector",
+  )();
+  const step = make();
+  const frame = (t, args = {}) =>
+    step({
+      uri: "track",
+      t,
+      dt: 0.016,
+      playing: true,
+      live: true,
+      soft: false,
+      hit: 0,
+      bass: 0,
+      drop: 0,
+      ...args,
+    }).scene;
+  frame(0);
+  assert.equal(frame(0.1, { playing: false, sleeve: true }), "sleeve");
+  assert.equal(frame(0.1, { sleeve: true, drop: 1 }), "sleeve");
+  for (let i = 1; i <= 15; i++) assert.equal(frame(0.1 + i / 10), "sleeve");
+  const looks = new Set();
+  for (let i = 16; i < 140; i++) looks.add(frame(0.1 + i / 10));
+  assert.ok(looks.size >= 3);
+});
