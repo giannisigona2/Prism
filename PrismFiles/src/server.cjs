@@ -334,7 +334,7 @@ function enableRecording() {
     host: "127.0.0.1",
     port: 17866,
     path: "/record",
-    maxPayload: 2097152,
+    maxPayload: 4194304,
     perMessageDeflate: false,
     verifyClient: ({ origin }) => origin === "https://xpui.app.spotify.com",
   });
@@ -342,6 +342,10 @@ function enableRecording() {
   recorder.on("connection", (socket) => {
     const cuts = [0],
       stamp = new Date().toISOString().replace(/[:.]/g, "-");
+    let ticker,
+      audioOrigin,
+      inputFrames = 0,
+      trimFrames = 0;
     let startEncoder,
       packetType,
       hardware,
@@ -363,6 +367,7 @@ function enableRecording() {
     function finish(message) {
       if (closed) return;
       closed = true;
+      clearInterval(ticker);
       if (encoderProcess && encoderProcess.exitCode === null) encoderProcess.kill();
       clearTimeout(timer);
       if (captureProcess) {
@@ -383,6 +388,7 @@ function enableRecording() {
     function save() {
       if (saving || closed) return;
       saving = true;
+      clearInterval(ticker);
       clearTimeout(timer);
       const end = Math.round(((performance.now() - start) * fps) / 1000);
       if (end - cuts[cuts.length - 1] >= 3) cuts.push(end);
@@ -408,7 +414,7 @@ function enableRecording() {
       "-rc",
       "vbr",
       "-cq",
-      "15",
+      "14",
       "-b:v",
       "0",
     ];
@@ -593,7 +599,8 @@ function enableRecording() {
                 if (buf[0] !== 1) return finish("Audio startup failed.");
                 buf = buf.subarray(1);
                 armed = true;
-                if (!queue) start = performance.now();
+                audioOrigin = performance.now();
+                if (!queue) start = audioOrigin;
                 clearTimeout(timer);
                 timer = setTimeout(
                   () => {
@@ -607,8 +614,18 @@ function enableRecording() {
                   queue ? 300000 : 180000,
                 );
                 socket.send("ready");
+                ticker = setInterval(() => {
+                  if (!closed && !saving && socket.readyState === 1 && !socket.bufferedAmount)
+                    socket.send("clock:" + (start === undefined ? -1 : performance.now() - start));
+                }, 8);
               }
+              const first = inputFrames;
+              inputFrames += buf.length;
               if (start === undefined) return;
+              // Queue mode can wait several minutes for Play. Cut on the sample clock,
+              // including any silence received in a later packet, not on pipe read boundaries.
+              if (first < trimFrames * 4)
+                buf = buf.subarray(Math.min(buf.length, trimFrames * 4 - first));
               if (!signal) signal = buf.some((v) => v !== 0);
               fs.writeSync(pcm, buf);
             } catch {
@@ -619,6 +636,7 @@ function enableRecording() {
         }
         if (queue && armed && !binary && String(data) === "begin" && start === undefined) {
           start = performance.now();
+          trimFrames = Math.round((start - audioOrigin) * 44.1);
           clearTimeout(timer);
           timer = setTimeout(() => {
             socket.send("limit");
@@ -632,6 +650,7 @@ function enableRecording() {
           if (frame - cuts[cuts.length - 1] < 3 || cuts.length >= 99)
             return finish("Invalid song boundary.");
           cuts.push(frame);
+          socket.send("cut:" + frame);
           return;
         }
         if (!binary && String(data) === "stop") return save();

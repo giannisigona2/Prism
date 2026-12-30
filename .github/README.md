@@ -1,7 +1,7 @@
 <p align="center"><img src="../PrismFiles/assets/prism.svg" width="90" alt="Prism"></p>
 <h1 align="center">Prism</h1>
 <p align="center">Fullscreen Spotify visuals that move with the beat. Word-synced effects for Spicetify.</p>
-<p align="center"><a href="https://github.com/giannisigona2/Prism/releases/download/v16.26/Prism-16.26.zip"><strong>Download Prism 16.26 for Windows x64</strong></a></p>
+<p align="center"><a href="https://github.com/giannisigona2/Prism/releases/download/v16.27/Prism-16.27.zip"><strong>Download Prism 16.27 for Windows x64</strong></a></p>
 
 | Prism | Christmas | New Year’s Eve |
 | :---: | :---: | :---: |
@@ -13,7 +13,7 @@
 2. Extract the ZIP and run **Setup.bat**. Setup handles Spicetify and keeps existing Prism settings and lyrics.
 3. Open Spotify and click **Prism** in the playback bar. Click **↺** on **Look** to return to Auto.
 
-**16.26** · Creator exports 1080 × 1920 at 60 fps with GPU acceleration where available. Live visuals still support 240 fps.
+**16.27** · Creator keeps sampling in the background. Sharper 1080 × 1920 exports at 60 fps with timestamped audio. Live visuals still support 240 fps.
 
 Press **C**, enter **Songs to record**, click **Record MP4**, then play. Prism counts the current song first, pauses after the last and exports one MP4 per song to Videos/Prism. Leave blank for manual clips.
 

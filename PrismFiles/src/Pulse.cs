@@ -333,24 +333,51 @@ public class SongCapture : Completion, Agile {
         audio.GetService(ref id,out capture);
         var output=Console.OpenStandardOutput();
         new Thread(()=>{try{Console.OpenStandardInput().ReadByte();}catch{} stopped=true;}) {IsBackground=true}.Start();
+        CopyPackets(audio,capture,output,()=>stopped);
+    }
+    // WASAPI timestamps describe the first sample, even when the read loop
+    // is delayed. Preserve silent gaps and never write overlapping audio twice.
+    public static long PacketStart(long cursor, long timestamp, long elapsed, int frames, int flags) {
+        long fallback=Math.Max(0,elapsed-frames);
+        long start=(flags&4)!=0 || timestamp < -4410 || timestamp>elapsed+4410 ? fallback : timestamp;
+        if(Math.Abs(start-cursor)<=88) return cursor;
+        return start;
+    }
+    static long SamplesSince(long origin) {
+        return (long)Math.Round((Stopwatch.GetTimestamp()-origin)*(44100.0/Stopwatch.Frequency));
+    }
+    static void CopyPackets(Audio audio,Capture capture,System.IO.Stream output,Func<bool> stopped) {
         var buffer=new byte[176400];
-        audio.Start();
-        var clock=Stopwatch.StartNew();
+        var silence=new byte[176400];
+        var timestamp=Marshal.AllocHGlobal(8);
+        long cursor=0;
         try {
-            output.WriteByte(1); output.Flush();
-            while(!stopped && clock.Elapsed.TotalSeconds<3910) {
+            audio.Start();
+            long origin=Stopwatch.GetTimestamp();
+            long epoch=(long)Math.Round(origin*(10000000.0/Stopwatch.Frequency));
+            output.WriteByte(1);output.Flush();
+            while(!stopped() && SamplesSince(origin)<3910L*44100) {
                 int count; capture.GetNextPacketSize(out count);
-                if(count==0) { Thread.Sleep(3); continue; }
-                IntPtr data; int frames, flags;
-                capture.GetBuffer(out data,out frames,out flags,IntPtr.Zero,IntPtr.Zero);
-                int size=frames*4;
+                if(count==0) {Thread.Sleep(2);continue;}
+                IntPtr data; int frames,flags;
+                capture.GetBuffer(out data,out frames,out flags,IntPtr.Zero,timestamp);
+                long start;
                 try {
-                    if((flags&2)!=0) Array.Clear(buffer,0,size);
-                    else Marshal.Copy(data,buffer,0,size);
-                } finally { capture.ReleaseBuffer(frames); }
-                output.Write(buffer,0,size);
+                    long qpc=Marshal.ReadInt64(timestamp);
+                    long first=(long)Math.Round((qpc-epoch)*.00441);
+                    start=PacketStart(cursor,first,SamplesSince(origin),frames,flags);
+                    if((flags&2)!=0)Array.Clear(buffer,0,frames*4);
+                    else Marshal.Copy(data,buffer,0,frames*4);
+                } finally {capture.ReleaseBuffer(frames);}
+                while(start>cursor && !stopped()){
+                    int pad=(int)Math.Min(44100L,start-cursor);
+                    output.Write(silence,0,pad*4);cursor+=pad;
+                }
+                int skip=(int)Math.Min(frames,Math.Max(0L,cursor-start));
+                if(frames>skip)output.Write(buffer,skip*4,(frames-skip)*4);
+                cursor+=frames-skip;
             }
-        } finally { audio.Stop(); }
+        } finally {Marshal.FreeHGlobal(timestamp);audio.Stop();}
     }
 }
 

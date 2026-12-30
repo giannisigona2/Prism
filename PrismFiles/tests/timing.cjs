@@ -423,3 +423,44 @@ test("Creator uses a separate 60 Hz clock and closes every GPU frame", async () 
   assert.equal(await vm.runInNewContext(code, {})({}, 1080, 1920), null);
   assert.match(script, /rates\.includes\(savedRate\) \? savedRate : 240/);
 });
+
+test("export switches words on the player cue even between display samples", () => {
+  const choose = require("node:vm").runInNewContext(
+    section("function selectOverlay(", "function motionPair(") + "\nselectOverlay",
+  );
+  const a = { opt: { key: "one" }, time: 991, word: "go", cue: 0.6, svg: "A" };
+  const b = { ...a, time: 1030, cue: 1, onset: 1000, svg: "B" };
+  assert.equal(choose(a, b, 999, 0.2), "A");
+  assert.equal(choose(a, b, 1000, 0.25), "B");
+  assert.equal(choose(a, { ...b, opt: { key: "two" } }, 1029, 0.98), "A");
+  assert.equal(choose(a, { ...b, onset: null }, 1012, 0.55), "B");
+});
+
+test("helper ticks keep sampling without display frames and stop during export", () => {
+  let n = 0;
+  const recording = { ready: true, start: 50 };
+  const context = {
+    recording,
+    creator: true,
+    el: { hidden: false },
+    prev: 70,
+    performance: { now: () => 100 },
+    renderFrame: (background) => {
+      assert.equal(background, true);
+      n++;
+    },
+  };
+  const tick = require("node:vm").runInNewContext(
+    section("function recordTick(", "const hiddenAnimations") + "\nrecordTick",
+    context,
+  );
+  tick(recording, 50);
+  assert.equal(recording.epoch, 50);
+  context.prev = 95;
+  tick(recording, 20);
+  assert.equal(recording.epoch, 50);
+  context.prev = 50;
+  recording.saving = true;
+  tick(recording, 50);
+  assert.equal(n, 1);
+});

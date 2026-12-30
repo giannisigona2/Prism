@@ -509,8 +509,9 @@
       );
       let clock = 0;
       return function light(w, h, dt, bass, hit, impact, high, soft, scene, a, b) {
-        const W = Math.floor(w * 0.7),
-          H = Math.floor(h * 0.7);
+        const scale = surface ? 1 : 0.7;
+        const W = Math.floor(w * scale),
+          H = Math.floor(h * scale);
         if (layer.width !== W || layer.height !== H) {
           layer.width = W;
           layer.height = H;
@@ -4224,7 +4225,11 @@ THE SOFTWARE.
         const elapsed = (now - c.now) / 1000;
         if (raw === c.raw) {
           observed = c.observed;
-          t = Math.max(c.t, raw + Math.min(0.32, Math.max(0, (now - observed) / 1000)));
+          const coast =
+            typeof document !== "undefined" && document.hidden && recording?.start && !recording.saving
+              ? 1.25
+              : 0.32;
+          t = Math.max(c.t, raw + Math.min(coast, Math.max(0, (now - observed) / 1000)));
         } else if (raw >= c.raw - 0.04 && raw >= c.t - 0.16 && raw <= c.t + elapsed + 0.085) {
           t = Math.max(c.t, raw);
         }
@@ -4416,7 +4421,7 @@ THE SOFTWARE.
         }
       }
     }
-    function renderFrame() {
+    function renderFrame(backgroundTick = false) {
       if (recording?.limit) watchQueue(recording);
       const now = performance.now(),
         dt = Math.max(0, Math.min(0.08, (now - prev) / 1000));
@@ -4557,18 +4562,20 @@ THE SOFTWARE.
           opt.drop = soft ? 0 : drop;
           opt.intense = background === "supernova";
           if (recording?.start && !recording.saving) recording.opt = { ...opt, a: [...a], b: [...b] };
-          if (theme === "prism" && now >= paintRetry) {
-            try {
-              paint(cw, ch, motionDt, bass, fx.punch, fx.impact, high, soft, background, a, b);
-            } catch {
-              paintRetry = now + 3000;
+          if (!backgroundTick) {
+            if (theme === "prism" && now >= paintRetry) {
+              try {
+                paint(cw, ch, motionDt, bass, fx.punch, fx.impact, high, soft, background, a, b);
+              } catch {
+                paintRetry = now + 3000;
+              }
             }
+            if (!painter.render(opt)) {
+              renderScene(ctx, draw, arena, depth, seasonDraw, opt);
+              painted = true;
+            }
+            lastDraw = t;
           }
-          if (!painter.render(opt)) {
-            renderScene(ctx, draw, arena, depth, seasonDraw, opt);
-            painted = true;
-          }
-          lastDraw = t;
         } catch (err) {
           ctx.reset?.();
           lastDraw = -1;
@@ -4603,7 +4610,7 @@ THE SOFTWARE.
       settleCues(displayTime);
       showWords(displayTime, fx.punch, fx.impact, w, h, fx.flight);
       if (playing && theme === "prism") wordWake(now, fx.impact, fx.punch);
-      if (recording) capturePortrait();
+      if (recording) capturePortrait(displayTime);
       active = playing;
     }
     const icons = {
@@ -4899,6 +4906,42 @@ SOFTWARE.
         r.ws.close();
       }
     }
+    // A local helper tick is independent of Chromium's display refresh. Use it
+    // only when the normal preview stops delivering frames. Never queue work
+    // for old ticks if the renderer was busy.
+    function recordTick(r, elapsed) {
+      if (r.saving || !r.ready || r !== recording || !creator || el.hidden) return;
+      const now = performance.now();
+      if (Number.isFinite(elapsed)) {
+        const candidate = now - elapsed;
+        r.epoch = Math.min(r.epoch ?? candidate, candidate);
+      }
+      if (r.limit) watchQueue(r);
+      if (!r.start || now - prev < 12) return;
+      try {
+        renderFrame(true);
+      } catch (err) {
+        if (!r.reported) {
+          r.reported = true;
+          console.warn("Prism recording clock", err);
+        }
+      }
+    }
+    const hiddenAnimations = new WeakMap();
+    function advanceHiddenAnimation(anim, now) {
+      if (!document.hidden) {
+        hiddenAnimations.delete(anim);
+        return;
+      }
+      if (anim.playState === "finished" || anim.playState === "idle") return;
+      let start = hiddenAnimations.get(anim);
+      if (start === undefined) {
+        start = now - (Number(anim.currentTime) || 0);
+        hiddenAnimations.set(anim, start);
+      }
+      const end = anim.effect.getComputedTiming().endTime;
+      anim.currentTime = Math.min(end, now - start);
+    }
     function watchQueue(r) {
       if (recording !== r || r.saving || !r.ready || r.ws.readyState !== 1) return;
       const item = P.data?.item,
@@ -4913,7 +4956,7 @@ SOFTWARE.
       if (!r.start) {
         if (!id || !playing) return;
         r.ws.send("begin");
-        r.start = performance.now();
+        r.start = r.epoch = performance.now();
         r.id = id;
         r.uid = item.uid;
         r.position = pos;
@@ -4941,6 +4984,7 @@ SOFTWARE.
         closeClip(r);
         r.ws.send("mark");
         r.start = performance.now();
+        r.cut = r.start - r.epoch;
         r.id = id;
         r.uid = item.uid;
         r.pausedAt = 0;
@@ -4984,6 +5028,7 @@ SOFTWARE.
       ws.onclose = () => {
         clearTimeout(timeout);
         clearInterval(r.monitor);
+        r.drain?.();
         songCount.disabled = false;
         if (recording !== r) return;
         recording = null;
@@ -4993,12 +5038,22 @@ SOFTWARE.
         recordInfo.textContent = r.error || r.result || "Recorder disconnected. Start Spotify + Prism.";
       };
       ws.onmessage = ({ data }) => {
+        if (data.startsWith("clock:")) {
+          const elapsed = Number(data.slice(6));
+          recordTick(r, elapsed >= 0 ? elapsed : null);
+          return;
+        }
+        if (data.startsWith("cut:")) {
+          r.cut = (Number(data.slice(4)) * 1000) / exportFPS;
+          return;
+        }
         if (data.startsWith("encoder:")) {
           r.encoder = data.slice(8);
           return;
         }
         if (data.startsWith("ack:")) {
           r.ack = Number(data.slice(4));
+          r.drain?.();
           return;
         }
         if (data === "limit") {
@@ -5042,7 +5097,7 @@ SOFTWARE.
           recordInfo.textContent = "Armed · Press Play to start";
           r.monitor = setInterval(() => watchQueue(r), 25);
         } else {
-          r.start = performance.now();
+          r.start = r.epoch = performance.now();
           recordButton.dataset.live = "true";
           recordButton.textContent = "Stop & save";
         }
@@ -5076,11 +5131,12 @@ SOFTWARE.
     }
     // Serialize only Prism's own foreground. The preview scale, controls, desktop
     // and any other applications are outside the exported image.
-    function capturePortrait() {
+    function capturePortrait(displayTime) {
       const r = recording;
       if (!r?.opt || r.saving || r.ws.readyState !== 1 || (r.limit && r.id !== r.opt.key)) return;
-      const time = performance.now() - r.start;
-      if (time - r.time < 15) return;
+      const sampledAt = performance.now();
+      const time = Math.max(0, sampledAt - r.epoch - (r.cut || 0));
+      if (time - r.time < 10) return;
       r.time = time;
       try {
         const seconds = Math.floor(time / 1000);
@@ -5104,9 +5160,11 @@ SOFTWARE.
               if (recording !== r || image.src !== q("img").src) return;
               try {
                 const tile = document.createElement("canvas");
-                tile.width = tile.height = 640;
-                tile.getContext("2d").drawImage(image, 0, 0, 640, 640);
-                album.cover = "url(" + tile.toDataURL("image/jpeg", 0.94) + ")";
+                tile.width = tile.height = Math.min(1080, image.naturalWidth);
+                const artCtx = tile.getContext("2d");
+                artCtx.imageSmoothingQuality = "high";
+                artCtx.drawImage(image, 0, 0, tile.width, tile.height);
+                album.cover = "url(" + tile.toDataURL("image/jpeg", 0.98) + ")";
               } catch {}
             };
           }
@@ -5123,6 +5181,7 @@ SOFTWARE.
             const copy = layer.cloneNode(true);
             frame.append(copy);
             for (const anim of layer.getAnimations({ subtree: true })) {
+              advanceHiddenAnimation(anim, sampledAt);
               const node = anim.effect?.target;
               if (!node || !node.isConnected) continue;
               const indices = [];
@@ -5146,6 +5205,12 @@ SOFTWARE.
         r.samples.push({
           time,
           svg,
+          word: hero.textContent,
+          cue: oldWord?.start,
+          onset:
+            Number.isFinite(oldWord?.start) && Number.isFinite(displayTime)
+              ? time - 1000 * (displayTime - oldWord.start)
+              : null,
           art: r.album || { cover: "none" },
           opt: r.opt,
           opacity: Number(style.opacity),
@@ -5160,6 +5225,25 @@ SOFTWARE.
     }
     // Interpolate only CSS motion inside identical elements. Never blend lyric
     // strings, timestamps, SVG artwork, or two different scenes together.
+    function selectOverlay(x, y, ms, mix, interpolate) {
+      if (x === y || x.opt.key !== y.opt.key) return x.svg;
+      if (x.word !== y.word || x.cue !== y.cue) {
+        // Use the same cue boundary the player used, including repeated words.
+        // After seeks or gaps the midpoint avoids a systematic one-frame delay.
+        const at =
+          Number.isFinite(y.onset) && y.onset >= x.time - 2 && y.onset <= y.time
+            ? y.onset
+            : (x.time + y.time) / 2;
+        return ms >= at ? y.svg : x.svg;
+      }
+      if (
+        x.svg !== y.svg &&
+        mix >= 0.5 &&
+        x.svg.replace(/<[^>]+>/g, "") !== y.svg.replace(/<[^>]+>/g, "")
+      )
+        return y.svg;
+      return interpolate(mix);
+    }
     function motionPair(left, right) {
       if (left === right || left.replace(/<[^>]+>/g, "") !== right.replace(/<[^>]+>/g, ""))
         return () => left;
@@ -5198,7 +5282,7 @@ SOFTWARE.
         width,
         height,
         framerate: exportFPS,
-        bitrate: 48000000,
+        bitrate: 58000000,
         bitrateMode: "variable",
         hardwareAcceleration: "prefer-hardware",
         latencyMode: "realtime",
@@ -5298,13 +5382,20 @@ SOFTWARE.
         }
         const overlay = await cachedOverlay;
         canvas.getContext("2d").drawImage(overlay, 0, 0);
-        return gpu ? canvas : canvas.convertToBlob({ type: "image/jpeg", quality: 0.96 });
+        return gpu ? canvas : canvas.convertToBlob({ type: "image/jpeg", quality: 0.97 });
       }
       const send = async () => {
         let frame = await jobs.shift();
         if (!frame || r.ws.readyState !== 1) throw Error();
         while (r.ws.bufferedAmount > 4000000 || r.sent - r.ack >= 12) {
-          await new Promise((done) => setTimeout(done, 4));
+          await new Promise((done) => {
+            const timer = setTimeout(done, 8);
+            r.drain = () => {
+              clearTimeout(timer);
+              done();
+            };
+          });
+          r.drain = null;
           if (r.ws.readyState !== 1) throw Error();
         }
         if (gpu) {
@@ -5318,7 +5409,7 @@ SOFTWARE.
         }
         if (!gpu) {
           if (frame instanceof OffscreenCanvas)
-            frame = await frame.convertToBlob({ type: "image/jpeg", quality: 0.96 });
+            frame = await frame.convertToBlob({ type: "image/jpeg", quality: 0.97 });
           r.ws.send(frame);
         }
         r.sent++;
@@ -5338,12 +5429,16 @@ SOFTWARE.
             cursor = 0;
             previous = -1;
           }
+          // The live DOM is sampled after transport updates. Use the nearest sample for hard cuts.
           while (cursor + 1 < r.samples.length && r.samples[cursor + 1].time <= ms) cursor++;
           const x = r.samples[cursor],
             y = r.samples[cursor + 1] || x;
           const same =
             x.opt.key === y.opt.key && x.opt.name === y.opt.name && x.opt.theme === y.opt.theme;
-          const mix = x === y || !same ? 0 : Math.max(0, (ms - x.time) / (y.time - x.time));
+          const mix =
+            x === y || !same
+              ? 0
+              : Math.min(1, Math.max(0, (ms - x.time) / Math.max(0.01, y.time - x.time)));
           if (cursor !== previous) {
             if (previous !== -1 && x.opt.name !== r.samples[previous].opt.name) {
               frozen.getContext("2d").drawImage(scene, 0, 0);
@@ -5378,7 +5473,7 @@ SOFTWARE.
           }
           ctx.globalCompositeOperation = "source-over";
           ctx.globalAlpha = 1;
-          const job = composite(canvas, foreground(mix), x.art.cover);
+          const job = composite(canvas, selectOverlay(x, y, ms, mix, foreground), x.art.cover);
           job.catch(() => {});
           jobs.push(job);
           if (jobs.length === buffers.length) await send();
@@ -5721,7 +5816,14 @@ SOFTWARE.
       if (document.fullscreenElement === el) {
         full = true;
         expand.hidden = true;
-      } else if (full && !el.hidden) toggle();
+      } else if (full && !el.hidden) {
+        if (recording && creator) {
+          full = false;
+          expand.hidden = false;
+          return;
+        }
+        toggle();
+      }
     });
     el.onpointerdown = wake;
     el.onmousemove = wake;
@@ -5804,7 +5906,7 @@ SOFTWARE.
       "#prism .prism-offline:not([hidden]){position:absolute;z-index:10;top:1%;left:50%;transform:translateX(-50%);max-width:94%;width:max-content;text-align:center;background:#261c15f7;border:1px solid #ffbd6366;border-radius:16px;padding:4px 12px;font:600 clamp(10px,1vw,14px) system-ui;color:#ffdda5}";
     let disconnectedAt = Date.now();
     // created by prism.macroworks.co.uk
-    const releaseLabel = "Prism 16.26 · ",
+    const releaseLabel = "Prism 16.27 · ",
       releaseVersion = releaseLabel.split(" ")[1];
     // created by prism.macroworks.co.uk
     // Only a confirmed in-app update can arm this short-lived, single-use handoff.
