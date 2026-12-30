@@ -309,6 +309,7 @@ server.on("connection", (ws) => {
 // created by prism.macroworks.co.uk
 // Creator sends only its portrait canvas. Never accept paths or encoder flags from clients.
 function enableRecording() {
+  const fps = 60;
   const { spawn } = require("node:child_process");
   const home = require("node:os").homedir(),
     videos = path.join(home, "Videos", "Prism");
@@ -341,7 +342,10 @@ function enableRecording() {
   recorder.on("connection", (socket) => {
     const cuts = [0],
       stamp = new Date().toISOString().replace(/[:.]/g, "-");
-    let queue = false,
+    let startEncoder,
+      packetType,
+      hardware,
+      queue = false,
       armed = false,
       index = 0;
     let captureProcess,
@@ -380,8 +384,8 @@ function enableRecording() {
       if (saving || closed) return;
       saving = true;
       clearTimeout(timer);
-      const end = Math.round((performance.now() - start) * 0.24);
-      if (end - cuts[cuts.length - 1] >= 12) cuts.push(end);
+      const end = Math.round(((performance.now() - start) * fps) / 1000);
+      if (end - cuts[cuts.length - 1] >= 3) cuts.push(end);
       captureProcess.stdin.end();
       if (!signal) return finish("No Spotify sound detected. Check playback or audio restrictions.");
       if (cuts.length < 2) return finish("Try a longer clip.");
@@ -393,79 +397,138 @@ function enableRecording() {
         encodeClip();
       });
     }
+    // Probe with a generated colour frame before accepting a long render.
+    const nvenc = [
+      "-c:v",
+      "h264_nvenc",
+      "-preset",
+      "p5",
+      "-tune",
+      "hq",
+      "-rc",
+      "vbr",
+      "-cq",
+      "15",
+      "-b:v",
+      "0",
+    ];
+    function probeHardware(exe) {
+      const probe = spawn(
+        exe,
+        [
+          "-nostdin",
+          "-v",
+          "error",
+          "-f",
+          "lavfi",
+          "-i",
+          "color=s=1080x1920:r=60",
+          "-frames:v",
+          "1",
+          ...nvenc,
+          "-f",
+          "null",
+          "-",
+        ],
+        { windowsHide: true, stdio: "ignore", timeout: 5000 },
+      );
+      probe.on("error", () => {
+        hardware = false;
+      });
+      probe.on("close", (code) => {
+        hardware = code === 0;
+      });
+    }
     function encodeClip() {
       count = 0;
       target = cuts[index + 1] - cuts[index];
       const output = "Prism-" + stamp + (queue ? "-" + String(index + 1).padStart(2, "0") : "") + ".mp4";
-      // One incoming JPEG per time step. No rate conversion or frame duplication.
-      encoderProcess = spawn(
-        ff,
-        [
-          "-nostdin",
-          "-n",
-          "-f",
-          "image2pipe",
-          "-framerate",
-          "240",
-          "-vcodec",
-          "mjpeg",
-          "-i",
-          "pipe:0",
-          "-f",
-          "s16le",
-          "-ar",
-          "44100",
-          "-ac",
-          "2",
-          "-ss",
-          (cuts[index] / 240).toFixed(6),
-          "-i",
-          "sound.pcm",
-          "-t",
-          (target / 240).toFixed(6),
-          "-vf",
-          "format=yuv420p",
-          "-fps_mode",
-          "passthrough",
-          "-af",
-          "apad",
-          "-c:v",
-          "libx264",
-          "-preset",
-          "veryfast",
-          "-crf",
-          "17",
-          "-c:a",
-          "aac",
-          "-b:a",
-          "256k",
-          "-movflags",
-          "+faststart",
-          "clip.mp4",
-        ],
-        { cwd: folder, windowsHide: true, stdio: ["pipe", "ignore", "ignore"] },
-      );
-      encoderProcess.on("error", () => finish("Could not start FFmpeg."));
-      encoderProcess.stdin.on("error", () => finish("Video encoding failed."));
-      encoderProcess.on("close", (result) => {
-        if (closed) return;
-        if (result || count !== target) return finish("MP4 export failed. Check free disk space.");
-        clearTimeout(timer);
-        fs.rename(path.join(folder, "clip.mp4"), path.join(videos, output), (err) => {
-          if (err) return finish("Could not save MP4.");
-          if (++index === cuts.length - 1)
-            return finish(
-              queue
-                ? "Saved " + index + " MP4" + (index === 1 ? "" : "s") + " in Videos / Prism"
-                : "Saved in Videos / Prism · " + output,
-            );
-          if (socket.readyState !== 1) return finish("");
-          socket.send("saved:" + index);
-          encodeClip();
-        });
-      });
+      encoderProcess = null;
+      packetType = null;
       if (socket.readyState === 1) socket.send("render:" + target);
       timer = setTimeout(() => finish("Render timed out."), 120000);
+      function openEncoder(direct) {
+        socket.send("encoder:" + (direct ? "GPU" : hardware ? "NVENC" : "CPU"));
+        // Annex B packets carry no container timestamps. Assign every frame
+        // one output tick at the export rate before MP4 muxing.
+
+        encoderProcess = spawn(
+          ff,
+          [
+            "-nostdin",
+            "-n",
+            "-probesize",
+            "32",
+            "-analyzeduration",
+            "0",
+            "-f",
+            direct ? "h264" : "image2pipe",
+            "-framerate",
+            String(fps),
+            ...(direct ? [] : ["-vcodec", "mjpeg"]),
+            "-i",
+            "pipe:0",
+            "-f",
+            "s16le",
+            "-ar",
+            "44100",
+            "-ac",
+            "2",
+            "-ss",
+            (cuts[index] / fps).toFixed(6),
+            "-i",
+            "sound.pcm",
+            "-t",
+            (target / fps).toFixed(6),
+            "-af",
+            "apad",
+            ...(direct
+              ? [
+                  "-c:v",
+                  "copy",
+                  "-video_track_timescale",
+                  "60000",
+                  "-bsf:v",
+                  "setts=pts=N/(60*TB):dts=N/(60*TB):duration=1/(60*TB)",
+                ]
+              : [
+                  "-vf",
+                  "format=yuv420p",
+                  "-fps_mode",
+                  "passthrough",
+                  ...(hardware ? nvenc : ["-c:v", "libx264", "-preset", "veryfast", "-crf", "16"]),
+                ]),
+            "-c:a",
+            "aac",
+            "-b:a",
+            "256k",
+            "-movflags",
+            "+faststart",
+            "clip.mp4",
+          ],
+          { cwd: folder, windowsHide: true, stdio: ["pipe", "ignore", "ignore"] },
+        );
+        encoderProcess.on("error", () => finish("Could not start FFmpeg."));
+        encoderProcess.stdin.on("error", () => finish("Video encoding failed."));
+        encoderProcess.on("close", (result) => {
+          if (closed) return;
+          if (result || count !== target) return finish("MP4 export failed. Check free disk space.");
+          clearTimeout(timer);
+          fs.rename(path.join(folder, "clip.mp4"), path.join(videos, output), (err) => {
+            if (err) return finish("Could not save MP4.");
+            if (++index === cuts.length - 1)
+              return finish(
+                queue
+                  ? "Saved " + index + " MP4" + (index === 1 ? "" : "s") + " in Videos / Prism"
+                  : "Saved in Videos / Prism · " + output,
+              );
+            if (socket.readyState !== 1) return finish("");
+            socket.send("saved:" + index);
+            encodeClip();
+          });
+        });
+      }
+      startEncoder = openEncoder;
     }
     socket.on("error", () => {});
     socket.on("close", () => {
@@ -476,14 +539,19 @@ function enableRecording() {
       try {
         if (saving) {
           if (!binary && String(data) === "stop") return;
-          if (
-            !encoderProcess ||
-            !binary ||
-            data.length < 12 ||
-            data.readUInt16BE(0) !== 0xffd8 ||
-            count >= target ||
-            encoderProcess.stdin.writableLength > 24000000
-          )
+          if (!binary || data.length < 12 || !startEncoder) return finish("Missing frame data.");
+          const type =
+            data.readUInt16BE(0) === 0xffd8
+              ? "jpeg"
+              : data.readUInt32BE(0) === 1 || data.readUIntBE(0, 3) === 1
+                ? "avc"
+                : null;
+          if (!type || (packetType && type !== packetType)) return finish("Invalid video format.");
+          if (!packetType) {
+            packetType = type;
+            startEncoder(type === "avc");
+          }
+          if (!encoderProcess || count >= target || encoderProcess.stdin.writableLength > 24000000)
             return finish("Invalid video frame.");
           timer.refresh();
           const n = ++count;
@@ -503,6 +571,7 @@ function enableRecording() {
             return finish("Recorder unavailable or busy.");
           ff = encoder();
           if (!ff) return finish("Install FFmpeg using winget install Gyan.FFmpeg");
+          probeHardware(ff);
           fs.mkdirSync(videos, { recursive: true });
           folder = fs.mkdtempSync(path.join(videos, ".capture-"));
           pcm = fs.openSync(path.join(folder, "sound.pcm"), "wx");
@@ -559,8 +628,8 @@ function enableRecording() {
         }
         if (start === undefined) return finish("Cancelled.");
         if (queue && !binary && String(data) === "mark") {
-          const frame = Math.round((performance.now() - start) * 0.24);
-          if (frame - cuts[cuts.length - 1] < 12 || cuts.length >= 99)
+          const frame = Math.round(((performance.now() - start) * fps) / 1000);
+          if (frame - cuts[cuts.length - 1] < 3 || cuts.length >= 99)
             return finish("Invalid song boundary.");
           cuts.push(frame);
           return;

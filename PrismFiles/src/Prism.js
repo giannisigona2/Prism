@@ -4815,13 +4815,14 @@ SOFTWARE.
     };
     overlays.append(resetCreator);
     // created by prism.macroworks.co.uk
+    const exportFPS = 60;
     const recordButton = document.createElement("button"),
       recordInfo = document.createElement("div");
     recordButton.className = "creator-record";
     recordButton.textContent = "Record MP4";
     recordInfo.className = "creator-status";
     recordInfo.setAttribute("role", "status");
-    recordInfo.textContent = "1080 × 1920 · 240 fps offline render · Spotify audio · Up to 3 min";
+    recordInfo.textContent = "1080 × 1920 · 60 fps offline render · Spotify audio · Up to 3 min";
     const songRow = document.createElement("label"),
       songCount = document.createElement("input");
     songRow.className = "creator-songs";
@@ -4992,6 +4993,10 @@ SOFTWARE.
         recordInfo.textContent = r.error || r.result || "Recorder disconnected. Start Spotify + Prism.";
       };
       ws.onmessage = ({ data }) => {
+        if (data.startsWith("encoder:")) {
+          r.encoder = data.slice(8);
+          return;
+        }
         if (data.startsWith("ack:")) {
           r.ack = Number(data.slice(4));
           return;
@@ -5014,7 +5019,7 @@ SOFTWARE.
           r.saving = true;
           recordButton.textContent = "Cancel export";
           recordButton.disabled = false;
-          recordInfo.textContent = "Rendering 240 fps · 0%";
+          recordInfo.textContent = "Rendering 60 fps · 0%";
           exportPortrait(r, Number(data.slice(7))).catch((err) => {
             if (r.error || recording !== r) return;
             console.error("Prism export", err);
@@ -5044,7 +5049,7 @@ SOFTWARE.
         r.samples = [];
         r.ack = r.sent = 0;
         r.style =
-          css.textContent +
+          portraitStyles() +
           " #prism.creator, #prism.creator .creator-frame{position:absolute!important;inset:0!important;transform:none!important;background:transparent!important} #prism *{animation:none!important;transition:none!important} #prism .mist{display:none!important}";
         r.prefix =
           "data:image/svg+xml;charset=utf-8," +
@@ -5055,6 +5060,20 @@ SOFTWARE.
           );
       };
     };
+    // Only the portrait subtree is serialized. Skip the desktop skin and keyframes
+    // (animated styles have already been sampled) on every SVG decode.
+    function portraitStyles() {
+      if (!css.sheet) return css.textContent;
+      return Array.from(css.sheet.cssRules)
+        .filter(
+          (rule) =>
+            !(rule instanceof CSSKeyframesRule) &&
+            (!rule.selectorText ||
+              !(rule.selectorText.includes("#main") && !rule.selectorText.includes("#prism"))),
+        )
+        .map((rule) => rule.cssText)
+        .join("\n");
+    }
     // Serialize only Prism's own foreground. The preview scale, controls, desktop
     // and any other applications are outside the exported image.
     function capturePortrait() {
@@ -5169,9 +5188,79 @@ SOFTWARE.
         return a.join("");
       };
     }
+    // Keep the rendered surface on the GPU when the embedded browser supports H.264.
+    // The first real frame doubles as the hardware test. Before it succeeds we can
+    // safely switch to the FFmpeg path without losing a frame.
+    async function creatorEncoder(r, width, height) {
+      if (!globalThis.VideoEncoder || !globalThis.VideoFrame) return null;
+      const config = {
+        codec: "avc1.64002A",
+        width,
+        height,
+        framerate: exportFPS,
+        bitrate: 48000000,
+        bitrateMode: "variable",
+        hardwareAcceleration: "prefer-hardware",
+        latencyMode: "realtime",
+        avc: { format: "annexb" },
+      };
+      let encoder,
+        failure,
+        delivered = 0;
+      const timestamp = (i) => Math.round((i * 1000000) / exportFPS);
+      try {
+        if (!(await VideoEncoder.isConfigSupported(config)).supported) return null;
+        encoder = new VideoEncoder({
+          error: (e) => {
+            failure = e;
+          },
+          output: (chunk) => {
+            if (failure) return;
+            if (chunk.timestamp !== timestamp(delivered) || r.ws.readyState !== 1) {
+              failure = new Error("Missing or reordered export frame");
+              return;
+            }
+            const packet = new Uint8Array(chunk.byteLength);
+            chunk.copyTo(packet);
+            r.ws.send(packet);
+            delivered++;
+          },
+        });
+        encoder.configure(config);
+      } catch {
+        return null;
+      }
+      return {
+        async write(canvas, i) {
+          const frame = new VideoFrame(canvas, {
+            timestamp: timestamp(i),
+            duration: timestamp(i + 1) - timestamp(i),
+            alpha: "discard",
+          });
+          try {
+            encoder.encode(frame, { keyFrame: i % (2 * exportFPS) === 0 });
+          } finally {
+            frame.close();
+          }
+          if (i === 0 || encoder.encodeQueueSize >= 4 || i - delivered >= 5) {
+            await encoder.flush();
+            if (delivered !== i + 1) throw Error("Incomplete video input");
+          }
+          if (failure) throw failure;
+        },
+        async finish(n) {
+          await encoder.flush();
+          if (failure || delivered !== n) throw failure || Error("Incomplete export");
+        },
+        close() {
+          if (encoder.state !== "closed") encoder.close();
+        },
+      };
+    }
     async function exportPortrait(r, total) {
       if (r.limit) r.samples = await unpack(r);
-      if (!r.samples.length || !Number.isInteger(total) || total < 1 || total > 865000) throw Error();
+      if (!r.samples.length || !Number.isInteger(total) || total < 1 || total > 3605 * exportFPS)
+        throw Error();
       const W = 1080,
         H = 1920,
         scene = new OffscreenCanvas(W, H),
@@ -5185,40 +5274,65 @@ SOFTWARE.
       try {
         shader = makeLight(light);
       } catch {}
-      const buffers = Array.from({ length: 3 }, () => new OffscreenCanvas(W, H));
+      let gpu = await creatorEncoder(r, W, H);
+      const buffers = Array.from({ length: 5 }, () => new OffscreenCanvas(W, H));
       const jobs = [];
       let cursor = 0,
         previous = -1,
         foreground,
         change = -1;
       const frozen = new OffscreenCanvas(W, H);
-      async function composite(canvas, svg) {
-        const overlay = new Image();
-        overlay.src = r.prefix + encodeURIComponent(svg);
-        await overlay.decode();
+      let lastCover, encodedCover, cachedOverlay, cachedSVG;
+      async function composite(canvas, svg, cover) {
+        if (lastCover !== cover) {
+          lastCover = cover;
+          cachedSVG = null;
+          encodedCover = encodeURIComponent("--art: " + cover + ";");
+        }
+        if (cachedSVG !== svg || !cachedOverlay) {
+          cachedSVG = svg;
+          const image = new Image();
+          image.src =
+            r.prefix + encodeURIComponent(svg).replace("--art%3A%20none%3B", () => encodedCover);
+          cachedOverlay = image.decode().then(() => image);
+        }
+        const overlay = await cachedOverlay;
         canvas.getContext("2d").drawImage(overlay, 0, 0);
-        return canvas.convertToBlob({ type: "image/jpeg", quality: 0.95 });
+        return gpu ? canvas : canvas.convertToBlob({ type: "image/jpeg", quality: 0.96 });
       }
       const send = async () => {
-        const jpg = await jobs.shift();
-        if (!jpg || r.ws.readyState !== 1) throw Error();
-        while (r.ws.bufferedAmount > 2000000 || r.sent - r.ack >= 8) {
-          await new Promise((done) => setTimeout(done, 8));
+        let frame = await jobs.shift();
+        if (!frame || r.ws.readyState !== 1) throw Error();
+        while (r.ws.bufferedAmount > 4000000 || r.sent - r.ack >= 12) {
+          await new Promise((done) => setTimeout(done, 4));
           if (r.ws.readyState !== 1) throw Error();
         }
-        r.ws.send(jpg);
+        if (gpu) {
+          try {
+            await gpu.write(frame, r.sent);
+          } catch (error) {
+            if (r.sent || r.ws.readyState !== 1) throw error;
+            gpu.close();
+            gpu = null;
+          }
+        }
+        if (!gpu) {
+          if (frame instanceof OffscreenCanvas)
+            frame = await frame.convertToBlob({ type: "image/jpeg", quality: 0.96 });
+          r.ws.send(frame);
+        }
         r.sent++;
-        if (r.sent % 12 === 0 || r.sent === total)
+        if (r.sent % 6 === 0 || r.sent === total)
           recordInfo.textContent =
             (r.limit ? "Song " + (r.index + 1) + " / " + r.clips.length + " · " : "") +
-            "Rendering 240 fps · " +
+            ((r.encoder || "Rendering") + " · 60 fps · ") +
             Math.floor((r.sent * 100) / total) +
             "%";
       };
       try {
         for (let i = 0; i < total; i++) {
           if (r.ws.readyState !== 1) throw Error();
-          const ms = (i * 1000) / 240;
+          const ms = (i * 1000) / exportFPS;
           if (r.limit && cursor >= r.samples.length - 2 && r.part < r.clip.parts.length) {
             r.samples = r.samples.slice(cursor).concat(await unpack(r));
             cursor = 0;
@@ -5238,7 +5352,7 @@ SOFTWARE.
             previous = cursor;
             foreground = motionPair(x.svg, same ? y.svg : x.svg);
           }
-          const o = { ...x.opt, dt: 1 / 240 };
+          const o = { ...x.opt, dt: 1 / exportFPS };
           for (const key of ["bass", "hit", "high", "level", "impact", "drop"])
             o[key] += (y.opt[key] - o[key]) * mix;
           o.t +=
@@ -5264,14 +5378,15 @@ SOFTWARE.
           }
           ctx.globalCompositeOperation = "source-over";
           ctx.globalAlpha = 1;
-          const svg = foreground(mix).replace("--art: none;", () => "--art: " + x.art.cover + ";");
-          const job = composite(canvas, svg);
+          const job = composite(canvas, foreground(mix), x.art.cover);
           job.catch(() => {});
           jobs.push(job);
           if (jobs.length === buffers.length) await send();
         }
         while (jobs.length) await send();
+        if (gpu) await gpu.finish(total);
       } finally {
+        gpu?.close();
         light.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
       }
     }
@@ -5689,7 +5804,7 @@ SOFTWARE.
       "#prism .prism-offline:not([hidden]){position:absolute;z-index:10;top:1%;left:50%;transform:translateX(-50%);max-width:94%;width:max-content;text-align:center;background:#261c15f7;border:1px solid #ffbd6366;border-radius:16px;padding:4px 12px;font:600 clamp(10px,1vw,14px) system-ui;color:#ffdda5}";
     let disconnectedAt = Date.now();
     // created by prism.macroworks.co.uk
-    const releaseLabel = "Prism 16.25 · ",
+    const releaseLabel = "Prism 16.26 · ",
       releaseVersion = releaseLabel.split(" ")[1];
     // created by prism.macroworks.co.uk
     // Only a confirmed in-app update can arm this short-lived, single-use handoff.

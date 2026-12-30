@@ -373,3 +373,53 @@ test("Creator waits for play and counts repeat queue entries once", () => {
   watch(recording);
   assert.deepEqual(calls, ["begin", "mark", "pause"]);
 });
+
+test("Creator uses a separate 60 Hz clock and closes every GPU frame", async () => {
+  const sent = [],
+    frames = [];
+  let config;
+  class VideoFrame {
+    constructor(_, opts) {
+      this.opts = opts;
+      frames.push(this);
+    }
+    close() {
+      this.closed = true;
+    }
+  }
+  class VideoEncoder {
+    static async isConfigSupported(options) {
+      return { supported: options.hardwareAcceleration === "prefer-hardware" };
+    }
+    constructor({ output }) {
+      this.output = output;
+    }
+    configure(options) {
+      config = options;
+    }
+    encode(frame) {
+      this.output({ timestamp: frame.opts.timestamp, byteLength: 4, copyTo() {} });
+    }
+    async flush() {}
+    close() {}
+  }
+  const code =
+    section("const exportFPS =", "const recordButton =") +
+    section("async function creatorEncoder(", "async function exportPortrait(") +
+    "\ncreatorEncoder";
+  const vm = require("node:vm");
+  const make = vm.runInNewContext(code, { VideoFrame, VideoEncoder });
+  const gpu = await make({ ws: { readyState: 1, send: (p) => sent.push(p) } }, 1080, 1920);
+  for (let i = 0; i < 60; i++) await gpu.write({}, i);
+  await gpu.finish(60);
+  gpu.close();
+  assert.equal(config.framerate, 60);
+  assert.equal(sent.length, 60);
+  assert.ok(frames.every((f) => f.closed));
+  assert.equal(
+    frames.reduce((sum, f) => sum + f.opts.duration, 0),
+    1000000,
+  );
+  assert.equal(await vm.runInNewContext(code, {})({}, 1080, 1920), null);
+  assert.match(script, /rates\.includes\(savedRate\) \? savedRate : 240/);
+});
