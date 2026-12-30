@@ -405,12 +405,12 @@
         powerPreference: "high-performance",
       });
       if (!gl) {
-        layer.remove();
+        layer.remove?.();
         return () => {};
       }
       layer.addEventListener("webglcontextlost", (e) => {
         e.preventDefault();
-        layer.style.visibility = "hidden";
+        if (layer.style) layer.style.visibility = "hidden";
       });
       layer.addEventListener("webglcontextrestored", () => {
         if (surface) return;
@@ -4829,7 +4829,7 @@ SOFTWARE.
     recordButton.textContent = "Record MP4";
     recordInfo.className = "creator-status";
     recordInfo.setAttribute("role", "status");
-    recordInfo.textContent = "1080 × 1920 · 60 fps offline render · Spotify audio · Up to 3 min";
+    recordInfo.textContent = "1080 × 1920 · Offline render · Spotify audio · Up to 3 min";
     const songRow = document.createElement("label"),
       songCount = document.createElement("input");
     songRow.className = "creator-songs";
@@ -4840,7 +4840,13 @@ SOFTWARE.
     songCount.step = 1;
     songCount.placeholder = "Manual";
     songRow.append(songCount);
-    overlays.append(songRow, recordButton, recordInfo);
+    const rateLabel = document.createElement("label"),
+      exportRate = document.createElement("select");
+    rateLabel.textContent = "Export frame rate";
+    exportRate.add(new Option("60 fps · Social", "60"));
+    exportRate.add(new Option("90 fps · Smooth", "90"));
+    rateLabel.append(exportRate);
+    overlays.append(rateLabel, songRow, recordButton, recordInfo);
     const manualHint = recordInfo.textContent;
     songCount.oninput = () => {
       recordInfo.textContent = songCount.value
@@ -5014,22 +5020,31 @@ SOFTWARE.
       if (recording) return stopRecording();
       if (!songCount.reportValidity()) return;
       const limit = Number(songCount.value);
-      songCount.disabled = true;
+      exportRate.disabled = songCount.disabled = true;
       recordButton.blur();
       const ws = new WebSocket("ws://127.0.0.1:17866/record");
-      const r = (recording = { ws, limit, clips: [], parts: [], index: 0, start: 0, second: -1 });
+      const r = (recording = {
+        ws,
+        fps: exportRate.value === "90" ? 90 : exportFPS,
+        limit,
+        clips: [],
+        parts: [],
+        index: 0,
+        start: 0,
+        second: -1,
+      });
       recordButton.textContent = "Cancel";
       recordInfo.textContent = "Connecting to Prism…";
       const timeout = setTimeout(() => {
         if (!r.ready) ws.close();
       }, 10000);
-      ws.onopen = () => ws.send(limit ? "queue" : "start");
+      ws.onopen = () => ws.send((limit ? "queue" : "start") + (r.fps === 90 ? "90" : ""));
       ws.onerror = () => {};
       ws.onclose = () => {
         clearTimeout(timeout);
         clearInterval(r.monitor);
         r.drain?.();
-        songCount.disabled = false;
+        exportRate.disabled = songCount.disabled = false;
         if (recording !== r) return;
         recording = null;
         recordButton.disabled = false;
@@ -5044,7 +5059,7 @@ SOFTWARE.
           return;
         }
         if (data.startsWith("cut:")) {
-          r.cut = (Number(data.slice(4)) * 1000) / exportFPS;
+          r.cut = (Number(data.slice(4)) * 1000) / r.fps;
           return;
         }
         if (data.startsWith("encoder:")) {
@@ -5074,7 +5089,7 @@ SOFTWARE.
           r.saving = true;
           recordButton.textContent = "Cancel export";
           recordButton.disabled = false;
-          recordInfo.textContent = "Rendering 60 fps · 0%";
+          recordInfo.textContent = "Rendering " + r.fps + " fps · 0%";
           exportPortrait(r, Number(data.slice(7))).catch((err) => {
             if (r.error || recording !== r) return;
             console.error("Prism export", err);
@@ -5105,7 +5120,7 @@ SOFTWARE.
         r.ack = r.sent = 0;
         r.style =
           portraitStyles() +
-          " #prism.creator, #prism.creator .creator-frame{position:absolute!important;inset:0!important;transform:none!important;background:transparent!important} #prism *{animation:none!important;transition:none!important} #prism .mist{display:none!important}";
+          " #prism.creator, #prism.creator .creator-frame{position:absolute!important;inset:0!important;transform:none!important;background:transparent!important} #prism *{animation:none!important;transition:none!important;will-change:auto!important} #prism .hero{text-rendering:geometricPrecision} #prism .mist{display:none!important}";
         r.prefix =
           "data:image/svg+xml;charset=utf-8," +
           encodeURIComponent(
@@ -5136,7 +5151,7 @@ SOFTWARE.
       if (!r?.opt || r.saving || r.ws.readyState !== 1 || (r.limit && r.id !== r.opt.key)) return;
       const sampledAt = performance.now();
       const time = Math.max(0, sampledAt - r.epoch - (r.cut || 0));
-      if (time - r.time < 10) return;
+      if (time - r.time < 700 / r.fps) return;
       r.time = time;
       try {
         const seconds = Math.floor(time / 1000);
@@ -5175,7 +5190,14 @@ SOFTWARE.
         for (const key of ["--ice", "--ink"])
           wrapper.style.setProperty(key, root.style.getPropertyValue(key));
         wrapper.style.setProperty("--art", "none");
+        if (!r.brand) {
+          const shell = wrapper.cloneNode(false);
+          shell.append(frame.cloneNode(false));
+          shell.firstElementChild.append(promo.cloneNode(true));
+          r.brand = new XMLSerializer().serializeToString(shell) + "</div></foreignObject></svg>";
+        }
         for (const layer of portrait.children) {
+          if (layer === promo) continue;
           if (layer.matches(".mist")) continue;
           if (!(layer instanceof HTMLCanvasElement)) {
             const copy = layer.cloneNode(true);
@@ -5245,45 +5267,195 @@ SOFTWARE.
       return interpolate(mix);
     }
     function motionPair(left, right) {
-      if (left === right || left.replace(/<[^>]+>/g, "") !== right.replace(/<[^>]+>/g, ""))
-        return () => left;
+      if (left === right) return () => left;
+      // Match properties inside each element. When a letter finishes its animation
+      // it loses its inline matrix, but its neighbours must keep moving.
+      const parts = (s) => s.split(/(<[^>]+>)/g);
+      const a = parts(left),
+        b = parts(right);
+      if (a.length !== b.length) return (t) => (t < 0.5 ? left : right);
       const number = /-?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/gi;
-      const split = (svg) =>
-        svg.split(/((?:transform|opacity|filter|--kick|--blast|--turn):\s*[^;"]+)/g);
-      const a = split(left),
-        b = split(right),
-        changes = [];
-      if (a.length !== b.length) return () => left;
-      for (let i = 0; i < a.length; i++) {
+      const property = /((?:transform|opacity|filter|--kick|--blast|--turn):\s*[^;"]+)/g;
+      const edits = [];
+      for (let i = 1; i < a.length; i += 2) {
         if (a[i] === b[i]) continue;
-        if (i % 2 === 0) continue;
-        if (a[i].replace(number, "#") !== b[i].replace(number, "#")) continue;
-        const start = a[i],
-          end = b[i].match(number)?.map(Number);
-        if (end) changes.push({ i, start, end });
+        const identity = (tag) => tag.replace(/ style="[^"]*"/g, "");
+        if (identity(a[i]) !== identity(b[i])) continue;
+        const tokens = a[i].split(property),
+          target = b[i].split(property);
+        for (let j = 1; j < tokens.length; j += 2) {
+          const start = tokens[j],
+            key = start.slice(0, start.indexOf(":") + 1);
+          let to = target.find((item, k) => k % 2 && item.startsWith(key));
+          if (start === to) continue;
+          if (!to && a[i].startsWith("<span") && key === "transform:") {
+            if (start.includes("matrix3d("))
+              to = "transform: matrix3d(1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1) !important";
+            else if (start.includes("matrix(")) to = "transform: matrix(1,0,0,1,0,0) !important";
+          }
+          const shape = (v) => v.replace(number, "#").replace(/\s/g, "");
+          if (!to || shape(start) !== shape(to)) continue;
+          const end = to.match(number)?.map(Number);
+          if (end) edits.push({ i, j, tokens, start, end });
+        }
       }
       return (mix) => {
-        for (const { i, start, end } of changes) {
-          let j = 0;
-          a[i] = start.replace(number, (n) =>
-            String(Math.round((+n + (end[j++] - n) * mix) * 1e6) / 1e6),
-          );
+        if (mix <= 0) return left;
+        if (mix >= 1) return right;
+        for (const { i, j, tokens, start, end } of edits) {
+          let k = 0;
+          tokens[j] = start.replace(number, (n) => String(+n + (end[k++] - n) * mix));
+          a[i] = tokens.join("");
         }
         return a.join("");
+      };
+    }
+    // created by prism.macroworks.co.uk
+    // Keep one ordered simulation per clip. Paint ahead while Chromium lays out
+    // the lyrics and the encoder consumes earlier frames.
+    function portraitBackground(W, H) {
+      const scene = new OffscreenCanvas(W, H),
+        context = scene.getContext("2d"),
+        waves = makeWaves(scene),
+        field = makeArena(scene),
+        space = makeDepth(scene),
+        season = seasons(scene),
+        light = new OffscreenCanvas(W, H),
+        frozen = new OffscreenCanvas(W, H),
+        output = new OffscreenCanvas(W, H),
+        ctx = output.getContext("2d", { alpha: false });
+      let shader,
+        last,
+        change = -Infinity;
+      try {
+        shader = makeLight(light);
+      } catch {}
+      return {
+        draw({ o, ms, opacity, screen, glow }) {
+          if (last && last !== o.name) {
+            const f = frozen.getContext("2d");
+            f.clearRect(0, 0, W, H);
+            f.drawImage(scene, 0, 0);
+            change = ms;
+          }
+          last = o.name;
+          ctx.fillStyle = "#08091a";
+          ctx.fillRect(0, 0, W, H);
+          if (shader && o.theme === "prism" && glow) {
+            shader(W, H, o.dt, o.bass, o.hit, o.impact, o.high, o.soft, o.name, o.a, o.b);
+            ctx.globalAlpha = glow;
+            ctx.drawImage(light, 0, 0, W, H);
+          }
+          renderScene(context, waves, field, space, season, o);
+          ctx.globalAlpha = opacity;
+          ctx.globalCompositeOperation = screen ? "screen" : "source-over";
+          ctx.drawImage(scene, 0, 0);
+          if (ms - change < 260) {
+            ctx.globalAlpha = opacity * (1 - (ms - change) / 260);
+            ctx.drawImage(frozen, 0, 0);
+          }
+          ctx.globalCompositeOperation = "source-over";
+          ctx.globalAlpha = 1;
+          return output.transferToImageBitmap();
+        },
+        close() {
+          light.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
+        },
+      };
+    }
+    function exportWorker() {
+      let painter;
+      self.onmessage = ({ data }) => {
+        painter ??= portraitBackground(data.w, data.h);
+        const bitmap = painter.draw(data);
+        self.postMessage(bitmap, [bitmap]);
+      };
+    }
+    function exportPainter(w, h) {
+      let worker, local, watch;
+      const waiting = [];
+      function fallback() {
+        clearTimeout(watch);
+        worker?.terminate();
+        worker = null;
+        for (const { resolve, reject, data } of waiting.splice(0)) {
+          try {
+            local ??= portraitBackground(w, h);
+            resolve(local.draw(data));
+          } catch (error) {
+            reject(error);
+          }
+        }
+      }
+      function watchdog() {
+        clearTimeout(watch);
+        if (waiting.length) watch = setTimeout(fallback, 8000);
+      }
+      try {
+        const source = [
+          '"use strict";const kinetic=' + JSON.stringify(kinetic) + ";",
+          scratchCanvas,
+          makeWaves,
+          makeArena,
+          makeDepth,
+          kineticFrame,
+          seasons,
+          renderScene,
+          makeLight,
+          portraitBackground,
+          exportWorker,
+          "exportWorker();",
+        ].join("\n");
+        const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
+        try {
+          worker = new Worker(url, { name: "Prism offline effects" });
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+        worker.onmessage = ({ data }) => {
+          const item = waiting.shift();
+          if (item) item.resolve(data);
+          else data.close();
+          watchdog();
+        };
+        worker.onerror = worker.onmessageerror = fallback;
+      } catch {
+        fallback();
+      }
+      return {
+        draw(data) {
+          return new Promise((resolve, reject) => {
+            waiting.push({ data, resolve, reject });
+            if (!worker) return fallback();
+            if (waiting.length === 1) watchdog();
+            try {
+              worker.postMessage({ ...data, w, h });
+            } catch {
+              fallback();
+            }
+          });
+        },
+        close() {
+          clearTimeout(watch);
+          worker?.terminate();
+          local?.close();
+          for (const item of waiting.splice(0)) item.reject(Error("Export closed"));
+        },
       };
     }
     // Keep the rendered surface on the GPU when the embedded browser supports H.264.
     // The first real frame doubles as the hardware test. Before it succeeds we can
     // safely switch to the FFmpeg path without losing a frame.
     async function creatorEncoder(r, width, height) {
+      const fps = r.fps || exportFPS;
       if (!globalThis.VideoEncoder || !globalThis.VideoFrame) return null;
       const config = {
-        codec: "avc1.64002A",
+        codec: r.fps === 90 ? "avc1.640033" : "avc1.64002A",
         width,
         height,
-        framerate: exportFPS,
-        bitrate: 58000000,
-        bitrateMode: "variable",
+        framerate: fps,
+        bitrate: r.fps === 90 ? 87000000 : 58000000,
+        bitrateMode: "constant",
         hardwareAcceleration: "prefer-hardware",
         latencyMode: "realtime",
         avc: { format: "annexb" },
@@ -5291,7 +5463,7 @@ SOFTWARE.
       let encoder,
         failure,
         delivered = 0;
-      const timestamp = (i) => Math.round((i * 1000000) / exportFPS);
+      const timestamp = (i) => Math.round((i * 1000000) / fps);
       try {
         if (!(await VideoEncoder.isConfigSupported(config)).supported) return null;
         encoder = new VideoEncoder({
@@ -5322,11 +5494,11 @@ SOFTWARE.
             alpha: "discard",
           });
           try {
-            encoder.encode(frame, { keyFrame: i % (2 * exportFPS) === 0 });
+            encoder.encode(frame, { keyFrame: i % (2 * fps) === 0 });
           } finally {
             frame.close();
           }
-          if (i === 0 || encoder.encodeQueueSize >= 4 || i - delivered >= 5) {
+          if (i === 0 || encoder.encodeQueueSize >= 12 || i - delivered >= 16) {
             await encoder.flush();
             if (delivered !== i + 1) throw Error("Incomplete video input");
           }
@@ -5343,31 +5515,24 @@ SOFTWARE.
     }
     async function exportPortrait(r, total) {
       if (r.limit) r.samples = await unpack(r);
-      if (!r.samples.length || !Number.isInteger(total) || total < 1 || total > 3605 * exportFPS)
+      if (!r.samples.length || !Number.isInteger(total) || total < 1 || total > 3605 * r.fps)
         throw Error();
       const W = 1080,
         H = 1920,
-        scene = new OffscreenCanvas(W, H),
-        context = scene.getContext("2d"),
-        waves = makeWaves(scene),
-        field = makeArena(scene),
-        space = makeDepth(scene),
-        season = seasons(scene),
-        light = document.createElement("canvas");
-      let shader;
-      try {
-        shader = makeLight(light);
-      } catch {}
+        effects = exportPainter(W, H);
+      const badge = new OffscreenCanvas(W, H);
+      const brand = new Image();
+      brand.src = r.prefix + encodeURIComponent(r.brand);
+      const brandReady = brand.decode().then(() => badge.getContext("2d").drawImage(brand, 0, 0));
+      brandReady.catch(() => {});
       let gpu = await creatorEncoder(r, W, H);
-      const buffers = Array.from({ length: 5 }, () => new OffscreenCanvas(W, H));
+      const buffers = Array.from({ length: 9 }, () => new OffscreenCanvas(W, H));
       const jobs = [];
       let cursor = 0,
         previous = -1,
-        foreground,
-        change = -1;
-      const frozen = new OffscreenCanvas(W, H);
+        foreground;
       let lastCover, encodedCover, cachedOverlay, cachedSVG;
-      async function composite(canvas, svg, cover) {
+      async function composite(canvas, svg, cover, background) {
         if (lastCover !== cover) {
           lastCover = cover;
           cachedSVG = null;
@@ -5380,8 +5545,19 @@ SOFTWARE.
             r.prefix + encodeURIComponent(svg).replace("--art%3A%20none%3B", () => encodedCover);
           cachedOverlay = image.decode().then(() => image);
         }
-        const overlay = await cachedOverlay;
-        canvas.getContext("2d").drawImage(overlay, 0, 0);
+        const cachedOverlayForFrame = cachedOverlay;
+        cachedOverlayForFrame.catch(() => {});
+        const bitmap = await background;
+        try {
+          const ctx = canvas.getContext("2d", { alpha: false });
+          ctx.drawImage(bitmap, 0, 0);
+          const overlay = await cachedOverlayForFrame;
+          ctx.drawImage(overlay, 0, 0);
+          await brandReady;
+          ctx.drawImage(badge, 0, 0);
+        } finally {
+          bitmap.close();
+        }
         return gpu ? canvas : canvas.convertToBlob({ type: "image/jpeg", quality: 0.97 });
       }
       const send = async () => {
@@ -5416,14 +5592,14 @@ SOFTWARE.
         if (r.sent % 6 === 0 || r.sent === total)
           recordInfo.textContent =
             (r.limit ? "Song " + (r.index + 1) + " / " + r.clips.length + " · " : "") +
-            ((r.encoder || "Rendering") + " · 60 fps · ") +
+            ((r.encoder || "Rendering") + " · " + r.fps + " fps · ") +
             Math.floor((r.sent * 100) / total) +
             "%";
       };
       try {
         for (let i = 0; i < total; i++) {
           if (r.ws.readyState !== 1) throw Error();
-          const ms = (i * 1000) / exportFPS;
+          const ms = (i * 1000) / r.fps;
           if (r.limit && cursor >= r.samples.length - 2 && r.part < r.clip.parts.length) {
             r.samples = r.samples.slice(cursor).concat(await unpack(r));
             cursor = 0;
@@ -5440,40 +5616,30 @@ SOFTWARE.
               ? 0
               : Math.min(1, Math.max(0, (ms - x.time) / Math.max(0.01, y.time - x.time)));
           if (cursor !== previous) {
-            if (previous !== -1 && x.opt.name !== r.samples[previous].opt.name) {
-              frozen.getContext("2d").drawImage(scene, 0, 0);
-              change = ms;
-            }
             previous = cursor;
             foreground = motionPair(x.svg, same ? y.svg : x.svg);
           }
-          const o = { ...x.opt, dt: 1 / exportFPS };
+          const o = { ...x.opt, dt: 1 / r.fps };
           for (const key of ["bass", "hit", "high", "level", "impact", "drop"])
             o[key] += (y.opt[key] - o[key]) * mix;
           o.t +=
             same && x !== y && Math.abs(y.opt.t - o.t) < 0.5
               ? (y.opt.t - o.t) * mix
               : (ms - x.time) / 1000;
-          const canvas = buffers[i % buffers.length],
-            ctx = canvas.getContext("2d", { alpha: false });
-          ctx.fillStyle = "#08091a";
-          ctx.fillRect(0, 0, W, H);
-          if (shader && o.theme === "prism" && x.light) {
-            shader(W, H, o.dt, o.bass, o.hit, o.impact, o.high, o.soft, o.name, o.a, o.b);
-            ctx.globalAlpha = x.light;
-            ctx.drawImage(light, 0, 0, W, H);
-          }
-          renderScene(context, waves, field, space, season, o);
-          ctx.globalAlpha = x.opacity;
-          ctx.globalCompositeOperation = x.screen ? "screen" : "source-over";
-          ctx.drawImage(scene, 0, 0);
-          if (change >= 0 && ms - change < 260) {
-            ctx.globalAlpha = x.opacity * (1 - (ms - change) / 260);
-            ctx.drawImage(frozen, 0, 0);
-          }
-          ctx.globalCompositeOperation = "source-over";
-          ctx.globalAlpha = 1;
-          const job = composite(canvas, selectOverlay(x, y, ms, mix, foreground), x.art.cover);
+          const canvas = buffers[i % buffers.length];
+          const svg = selectOverlay(x, y, ms, mix, foreground);
+          const cover =
+            ["parallax", "sleeve", "poster", "orbit"].includes(o.name) || svg.includes("at-rest")
+              ? x.art.cover
+              : "none";
+          const background = effects.draw({
+            o,
+            ms,
+            opacity: x.opacity,
+            screen: x.screen,
+            glow: x.light,
+          });
+          const job = composite(canvas, svg, cover, background);
           job.catch(() => {});
           jobs.push(job);
           if (jobs.length === buffers.length) await send();
@@ -5482,7 +5648,7 @@ SOFTWARE.
         if (gpu) await gpu.finish(total);
       } finally {
         gpu?.close();
-        light.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
+        effects.close();
       }
     }
 
@@ -5906,7 +6072,7 @@ SOFTWARE.
       "#prism .prism-offline:not([hidden]){position:absolute;z-index:10;top:1%;left:50%;transform:translateX(-50%);max-width:94%;width:max-content;text-align:center;background:#261c15f7;border:1px solid #ffbd6366;border-radius:16px;padding:4px 12px;font:600 clamp(10px,1vw,14px) system-ui;color:#ffdda5}";
     let disconnectedAt = Date.now();
     // created by prism.macroworks.co.uk
-    const releaseLabel = "Prism 16.27 · ",
+    const releaseLabel = "Prism 16.28 · ",
       releaseVersion = releaseLabel.split(" ")[1];
     // created by prism.macroworks.co.uk
     // Only a confirmed in-app update can arm this short-lived, single-use handoff.

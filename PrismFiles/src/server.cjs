@@ -309,7 +309,6 @@ server.on("connection", (ws) => {
 // created by prism.macroworks.co.uk
 // Creator sends only its portrait canvas. Never accept paths or encoder flags from clients.
 function enableRecording() {
-  const fps = 60;
   const { spawn } = require("node:child_process");
   const home = require("node:os").homedir(),
     videos = path.join(home, "Videos", "Prism");
@@ -340,6 +339,7 @@ function enableRecording() {
   });
   recorder.on("error", () => {});
   recorder.on("connection", (socket) => {
+    let fps = 60;
     const cuts = [0],
       stamp = new Date().toISOString().replace(/[:.]/g, "-");
     let ticker,
@@ -493,9 +493,9 @@ function enableRecording() {
                   "-c:v",
                   "copy",
                   "-video_track_timescale",
-                  "60000",
+                  String(fps * 1000),
                   "-bsf:v",
-                  "setts=pts=N/(60*TB):dts=N/(60*TB):duration=1/(60*TB)",
+                  `h264_metadata=level=${fps === 90 ? "5.1" : "4.2"},setts=pts=N/(${fps}*TB):dts=N/(${fps}*TB):duration=1/(${fps}*TB)`,
                 ]
               : [
                   "-vf",
@@ -572,8 +572,10 @@ function enableRecording() {
         }
 
         if (!captureProcess) {
-          queue = !binary && String(data) === "queue";
-          if (binary || (!queue && String(data) !== "start") || busy)
+          const command = binary ? "" : String(data);
+          queue = command === "queue" || command === "queue90";
+          fps = command.endsWith("90") ? 90 : 60;
+          if ((!queue && command !== "start" && command !== "start90") || busy)
             return finish("Recorder unavailable or busy.");
           ff = encoder();
           if (!ff) return finish("Install FFmpeg using winget install Gyan.FFmpeg");

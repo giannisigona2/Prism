@@ -414,8 +414,20 @@ test("Creator uses a separate 60 Hz clock and closes every GPU frame", async () 
   await gpu.finish(60);
   gpu.close();
   assert.equal(config.framerate, 60);
+  assert.equal(config.bitrateMode, "constant");
   assert.equal(sent.length, 60);
   assert.ok(frames.every((f) => f.closed));
+  assert.equal(
+    frames.reduce((sum, f) => sum + f.opts.duration, 0),
+    1000000,
+  );
+  frames.length = sent.length = 0;
+  const fast = await make({ fps: 90, ws: { readyState: 1, send: (p) => sent.push(p) } }, 1080, 1920);
+  for (let i = 0; i < 90; i++) await fast.write({}, i);
+  await fast.finish(90);
+  fast.close();
+  assert.equal(config.framerate, 90);
+  assert.equal(sent.length, 90);
   assert.equal(
     frames.reduce((sum, f) => sum + f.opts.duration, 0),
     1000000,
@@ -463,4 +475,23 @@ test("helper ticks keep sampling without display frames and stop during export",
   recording.saving = true;
   tick(recording, 50);
   assert.equal(n, 1);
+});
+
+test("letter animation endings preserve camera and neighbouring motion", () => {
+  const pair = require("node:vm").runInNewContext(
+    section("function motionPair(", "function portraitBackground(") + "\nmotionPair",
+  );
+  const a =
+    '<div style="transform: scale(1);"><span style="transform: matrix(1,0,0,1,8,0) !important;">A</span><span style="transform: translateY(20px);">B</span></div>';
+  const b =
+    '<div style="transform: scale(2);"><span>A</span><span style="transform: translateY(10px);">B</span></div>';
+  const frame = pair(a, b);
+  assert.equal(frame(0), a);
+  assert.equal(frame(1), b);
+  const mid = frame(0.5);
+  assert.ok(
+    mid.includes("scale(1.5)") &&
+      mid.includes("translateY(15px)") &&
+      mid.includes("matrix(1,0,0,1,4,0)"),
+  );
 });
