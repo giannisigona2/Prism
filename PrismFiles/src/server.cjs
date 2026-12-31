@@ -328,6 +328,74 @@ function enableRecording() {
         if (dir.startsWith("ffmpeg-")) candidates.push(path.join(packages, dir, "bin", "ffmpeg.exe"));
     return candidates.find((p) => fs.existsSync(p));
   }
+  // created by prism.macroworks.co.uk
+  // Only inspect audio around transport events. A quiet verse alone is never a cut.
+  // Require a continuous silent interior and keep any audible release or attack.
+  function planPauses(events, startMs, endMs, quiet, fps) {
+    const edits = [];
+    let removed = 0;
+    for (const event of events) {
+      const from = Math.max(startMs, event.from),
+        to = Math.min(endMs, event.to ?? endMs);
+      if (to - from < 80 || edits.length >= 128) continue;
+      const pad = Math.min(260, (to - from) * 0.35);
+      const coreStart = from + pad,
+        coreEnd = to - pad;
+      if (!quiet(coreStart, coreEnd)) continue;
+      let a = coreStart,
+        b = coreEnd;
+      while (a - 10 >= Math.max(startMs, from - 100) && quiet(a - 10, a)) a -= 10;
+      while (b + 10 <= Math.min(endMs, to + 500) && quiet(b, b + 10)) b += 10;
+      // Long or entirely quiet passages cannot establish the latency of output.
+      if (b >= Math.min(endMs, to + 500) - 10) b = to;
+      else while (b + 1 <= endMs && quiet(b, b + 1)) b++;
+      while (a - 1 >= Math.max(startMs, from - 100) && quiet(a - 1, a)) a--;
+      if (a <= Math.max(startMs, from - 100) + 10) a = from;
+      const lo = startMs + Math.floor((a - startMs) / 10) * 10,
+        hi = startMs + Math.ceil((b - startMs) / 10) * 10;
+      if (lo >= startMs && quiet(lo, a)) a = lo;
+      if (hi <= endMs && quiet(b, hi)) b = hi;
+      const first = Math.ceil((a - startMs) / 10),
+        last = Math.floor((b - startMs) / 10);
+      if (last <= first || first < (edits.at(-1)?.last || 0)) continue;
+      edits.push({
+        first,
+        last,
+        at: first * 10 - removed,
+        resume: Math.max(first * 10, to - startMs - (event.lead || 0) - (b - startMs - last * 10)),
+      });
+      removed += (last - first) * 10;
+    }
+    const count = Math.round(((endMs - startMs - removed) * fps) / 1000);
+    if (!edits.length || count < 3) return null;
+    const ranges = edits.map((e) => "between(n," + e.first + "," + (e.last - 1) + ")").join("+");
+    return {
+      count,
+      timeline: edits.map((e) => [e.at, e.resume]),
+      filter: "asetnsamples=n=441:p=0,aselect='not(" + ranges + ")',asetpts=N/SR/TB,apad",
+    };
+  }
+  function audioPlan(folder, events, first, last, fps) {
+    if (!events.length) return null;
+    const fd = fs.openSync(path.join(folder, "sound.pcm"), "r");
+    try {
+      const block = Buffer.alloc(32768);
+      function quiet(a, b) {
+        let pos = Math.round(a * 44.1) * 4,
+          end = Math.round(b * 44.1) * 4;
+        while (pos < end) {
+          const n = fs.readSync(fd, block, 0, Math.min(end - pos, block.length), pos);
+          if (!n) break;
+          for (let i = 0; i + 1 < n; i += 2) if (Math.abs(block.readInt16LE(i)) > 3) return false;
+          pos += n;
+        }
+        return true;
+      }
+      return planPauses(events, (first * 1000) / fps, (last * 1000) / fps, quiet, fps);
+    } finally {
+      fs.closeSync(fd);
+    }
+  }
   let busy = false;
   const recorder = new WebSocketServer({
     host: "127.0.0.1",
@@ -340,6 +408,7 @@ function enableRecording() {
   recorder.on("error", () => {});
   recorder.on("connection", (socket) => {
     let fps = 60;
+    const pauses = [];
     const cuts = [0],
       stamp = new Date().toISOString().replace(/[:.]/g, "-");
     let ticker,
@@ -447,7 +516,14 @@ function enableRecording() {
     }
     function encodeClip() {
       count = 0;
-      target = cuts[index + 1] - cuts[index];
+      let plan;
+      try {
+        plan = audioPlan(folder, pauses, cuts[index], cuts[index + 1], fps);
+      } catch {
+        return finish("Could not read recording timeline.");
+      }
+      target = plan?.count ?? cuts[index + 1] - cuts[index];
+      if (plan && socket.readyState === 1) socket.send("timeline:" + JSON.stringify(plan.timeline));
       const output = "Prism-" + stamp + (queue ? "-" + String(index + 1).padStart(2, "0") : "") + ".mp4";
       encoderProcess = null;
       packetType = null;
@@ -487,7 +563,7 @@ function enableRecording() {
             "-t",
             (target / fps).toFixed(6),
             "-af",
-            "apad",
+            plan?.filter ?? "apad",
             ...(direct
               ? [
                   "-c:v",
@@ -647,6 +723,17 @@ function enableRecording() {
           return;
         }
         if (start === undefined) return finish("Cancelled.");
+        if (!binary && (String(data) === "suspend" || /^resume:[0-9]{1,3}$/.test(String(data)))) {
+          const time = performance.now() - start,
+            last = pauses.at(-1);
+          if (String(data) === "suspend") {
+            if ((!last || last.to !== undefined) && pauses.length < 1024) pauses.push({ from: time });
+          } else if (last && last.to === undefined) {
+            last.to = time;
+            last.lead = Math.min(180, Number(String(data).slice(7)));
+          }
+          return;
+        }
         if (queue && !binary && String(data) === "mark") {
           const frame = Math.round(((performance.now() - start) * fps) / 1000);
           if (frame - cuts[cuts.length - 1] < 3 || cuts.length >= 99)

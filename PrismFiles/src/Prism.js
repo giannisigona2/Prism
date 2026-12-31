@@ -4088,7 +4088,10 @@ THE SOFTWARE.
           ? focus
           : null;
       const gap = !s && !!row?.text && time < (row.end ?? seq.at(-1)?.end ?? 0) + 0.38;
-      const word = s?.word || (gap ? "" : title || "Prism");
+      // Keep instrumental gaps clear instead of flashing a miniature title between cues.
+      const word =
+        s?.word ||
+        (gap || (creator && lyrics.length && time >= lyrics[0].start) ? "" : title || "Prism");
       if (oldWord !== s || hero.textContent !== word) {
         const newCue = hero.textContent !== word || hero.dataset.cue !== String(s?.start);
         hero.dataset.cue = String(s?.start);
@@ -4214,13 +4217,18 @@ THE SOFTWARE.
       } catch {}
       const pos = state?.positionAsOfTimestamp / 1000;
       const valid = Number.isFinite(pos) && (!state.item?.uri || state.item.uri === uri);
-      const hold = valid && (state.isBuffering === true || state.isLoading === true);
+      const buffering = valid && (state.isBuffering === true || state.isLoading === true);
       const changed = c.key !== uri;
       if (!Number.isFinite(raw)) raw = valid ? pos : changed ? 0 : c.raw;
       raw = Math.max(0, raw);
+      // A play notification can precede the first advancing position by hundreds
+      // of milliseconds. Never extrapolate a frozen pause position during that gap.
+      const pending = !changed && playing && !buffering && !c.running && raw === c.raw;
+      const hold = buffering || pending;
       const running = playing && !hold;
+      if (!changed && running !== c.running) oldRow = null;
       let observed = now,
-        t = hold ? Math.max(0, pos) : raw;
+        t = buffering ? Math.max(0, pos) : raw;
       if (!changed && running && c.running) {
         const elapsed = (now - c.now) / 1000;
         if (raw === c.raw) {
@@ -4231,7 +4239,7 @@ THE SOFTWARE.
               : 0.32;
           t = Math.max(c.t, raw + Math.min(coast, Math.max(0, (now - observed) / 1000)));
         } else if (raw >= c.raw - 0.04 && raw >= c.t - 0.16 && raw <= c.t + elapsed + 0.085) {
-          t = Math.max(c.t, raw);
+          t = raw < c.t - 0.045 ? raw : Math.max(c.t, raw);
         }
         if (Math.abs(t - c.t - elapsed) > 0.24) oldRow = null;
       }
@@ -4429,6 +4437,26 @@ THE SOFTWARE.
       const requested = isRunning(),
         playTime = position(now, requested),
         playing = requested && !transportClock.hold;
+      const capturing = !!recording?.start && !recording.saving;
+      if (capturing && recording.ws.readyState === 1 && !!recording.suspended !== !playing) {
+        recording.suspended = !playing;
+        if (!playing) {
+          recording.freezeAt = playTime;
+          recording.freezeKey = uri;
+          recording.ws.send("suspend");
+        } else {
+          // The first advancing position can already include a whole transport tick.
+          const advanced = (playTime - recording.freezeAt) * 1000;
+          const lead =
+            uri === recording.freezeKey && advanced > 0 && advanced <= 180 ? Math.round(advanced) : 0;
+          recording.ws.send("resume:" + lead);
+        }
+        if (playing) {
+          recording.time = -Infinity;
+          oldRow = null;
+          oldWord = undefined;
+        }
+      }
       prev = now;
       const wasResting = resting;
       el.classList.toggle(
@@ -4440,10 +4468,10 @@ THE SOFTWARE.
           sceneName !== "sleeve" &&
           !soft,
       );
-      pauseScreen(requested, now);
+      pauseScreen(requested || capturing, now);
       if (wasResting !== resting) {
         playFlash?.cancel();
-        if (requested) showResume();
+        if (requested && !capturing) showResume();
         el.classList.toggle("at-rest", resting);
         el.classList.toggle("from-rest", !resting);
       }
@@ -4462,7 +4490,7 @@ THE SOFTWARE.
         for (const key in energyTail) energyTail[key] = 0;
       } else {
         motionSpeed += ((requested ? 1 : 0.42) - motionSpeed) * (1 - Math.exp(-dt / 0.32));
-        motionTime += dt * motionSpeed;
+        if (!capturing || playing) motionTime += dt * motionSpeed;
       }
       const scale = creator ? 1 : quality * Math.min(1, 1800 / w, 1120 / h);
       const cw = Math.round(w * scale),
@@ -4583,7 +4611,7 @@ THE SOFTWARE.
         }
       }
       if (resting && now - pausedAt > 1500) {
-        if (recording) capturePortrait();
+        if (capturing && playing) capturePortrait();
         active = false;
         return;
       }
@@ -4610,7 +4638,7 @@ THE SOFTWARE.
       settleCues(displayTime);
       showWords(displayTime, fx.punch, fx.impact, w, h, fx.flight);
       if (playing && theme === "prism") wordWake(now, fx.impact, fx.punch);
-      if (recording) capturePortrait(displayTime);
+      if (capturing && playing) capturePortrait(displayTime);
       active = playing;
     }
     const icons = {
@@ -5000,7 +5028,8 @@ SOFTWARE.
       }
       if (!playing) {
         r.pausedAt ||= performance.now();
-        if (performance.now() - r.pausedAt > 1600) return stopRecording();
+        if (r.length > 0 && r.position >= r.length - 500 && performance.now() - r.pausedAt > 1600)
+          return stopRecording();
         return;
       }
       r.pausedAt = 0;
@@ -5062,6 +5091,10 @@ SOFTWARE.
           r.cut = (Number(data.slice(4)) * 1000) / r.fps;
           return;
         }
+        if (data.startsWith("timeline:")) {
+          r.timeline = JSON.parse(data.slice(9));
+          return;
+        }
         if (data.startsWith("encoder:")) {
           r.encoder = data.slice(8);
           return;
@@ -5076,6 +5109,7 @@ SOFTWARE.
           return;
         }
         if (data.startsWith("saved:")) {
+          r.timeline = [];
           r.clips[r.index++] = null;
           return;
         }
@@ -5151,7 +5185,10 @@ SOFTWARE.
       if (!r?.opt || r.saving || r.ws.readyState !== 1 || (r.limit && r.id !== r.opt.key)) return;
       const sampledAt = performance.now();
       const time = Math.max(0, sampledAt - r.epoch - (r.cut || 0));
-      if (time - r.time < 700 / r.fps) return;
+      if (time - r.time < 700 / r.fps && r.lastCue === oldWord?.start && r.lastWord === hero.textContent)
+        return;
+      r.lastCue = oldWord?.start;
+      r.lastWord = hero.textContent;
       r.time = time;
       try {
         const seconds = Math.floor(time / 1000);
@@ -5265,6 +5302,49 @@ SOFTWARE.
       )
         return y.svg;
       return interpolate(mix);
+    }
+    // Symmetric filtering in transform space removes one-frame camera spikes
+    // without blending pixels or shifting word boundaries. Never average across
+    // a pause, a change of word, or a cut to another look.
+    function stablePose(prev, sample, next) {
+      if (
+        !prev ||
+        !next ||
+        prev.cue !== sample.cue ||
+        next.cue !== sample.cue ||
+        prev.word !== sample.word ||
+        next.word !== sample.word
+      )
+        return sample.svg;
+      if (
+        [prev, next].some(
+          (p) =>
+            p.opt.name !== sample.opt.name ||
+            p.opt.theme !== sample.opt.theme ||
+            p.opt.key !== sample.opt.key,
+        )
+      )
+        return sample.svg;
+      const span = next.time - prev.time;
+      if (span <= 0 || span > 52 || prev.time >= sample.time || next.time <= sample.time)
+        return sample.svg;
+      const t = (sample.time - prev.time) / span;
+      const pattern =
+        /transform: translate3d\([^;"]+?\) rotateZ\([^;"]+?\) rotateY\([^;"]+?\) rotateX\([^;"]+?\) scale\([^;"]+?\)/;
+      const a = prev.svg.match(pattern)?.[0],
+        b = sample.svg.match(pattern)?.[0],
+        c = next.svg.match(pattern)?.[0];
+      if (!a || !b || !c) return sample.svg;
+      const number = /-?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/gi;
+      const left = a.match(number).map(Number),
+        right = c.match(number).map(Number);
+      let k = 0;
+      const stable = b.replace(number, (n) => {
+        const expected = left[k] * (1 - t) + right[k] * t;
+        k++;
+        return Number.isFinite(expected) ? String(+n + (expected - n) * 0.42) : n;
+      });
+      return sample.svg.replace(b, stable);
     }
     function motionPair(left, right) {
       if (left === right) return () => left;
@@ -5513,10 +5593,23 @@ SOFTWARE.
         },
       };
     }
+    // Both sides refer to the same sample cuts, with no cumulative frame rounding.
+    function replayClock(timeline) {
+      let next = 0,
+        offset = 0;
+      return (elapsed) => {
+        while (next < timeline.length && elapsed >= timeline[next][0]) {
+          const [at, resume] = timeline[next++];
+          offset = resume - at;
+        }
+        return elapsed + offset;
+      };
+    }
     async function exportPortrait(r, total) {
       if (r.limit) r.samples = await unpack(r);
       if (!r.samples.length || !Number.isInteger(total) || total < 1 || total > 3605 * r.fps)
         throw Error();
+      const sourceAt = replayClock(r.timeline || []);
       const W = 1080,
         H = 1920,
         effects = exportPainter(W, H);
@@ -5528,6 +5621,7 @@ SOFTWARE.
       let gpu = await creatorEncoder(r, W, H);
       const buffers = Array.from({ length: 9 }, () => new OffscreenCanvas(W, H));
       const jobs = [];
+      let visualTime, priorSource, priorSample, nextSample, nextSvg;
       let cursor = 0,
         previous = -1,
         foreground;
@@ -5599,8 +5693,14 @@ SOFTWARE.
       try {
         for (let i = 0; i < total; i++) {
           if (r.ws.readyState !== 1) throw Error();
-          const ms = (i * 1000) / r.fps;
-          if (r.limit && cursor >= r.samples.length - 2 && r.part < r.clip.parts.length) {
+          const elapsed = (i * 1000) / r.fps,
+            ms = sourceAt(elapsed);
+          while (
+            r.limit &&
+            r.part < r.clip.parts.length &&
+            (cursor >= r.samples.length - 2 || r.samples.at(-1).time <= ms)
+          ) {
+            if (cursor) priorSample = r.samples[cursor - 1];
             r.samples = r.samples.slice(cursor).concat(await unpack(r));
             cursor = 0;
             previous = -1;
@@ -5610,14 +5710,21 @@ SOFTWARE.
           const x = r.samples[cursor],
             y = r.samples[cursor + 1] || x;
           const same =
-            x.opt.key === y.opt.key && x.opt.name === y.opt.name && x.opt.theme === y.opt.theme;
+            y.time - x.time < 160 &&
+            x.opt.key === y.opt.key &&
+            x.opt.name === y.opt.name &&
+            x.opt.theme === y.opt.theme;
           const mix =
             x === y || !same
               ? 0
               : Math.min(1, Math.max(0, (ms - x.time) / Math.max(0.01, y.time - x.time)));
           if (cursor !== previous) {
             previous = cursor;
-            foreground = motionPair(x.svg, same ? y.svg : x.svg);
+            const left =
+              nextSample === x ? nextSvg : stablePose(r.samples[cursor - 1] || priorSample, x, y);
+            nextSample = y;
+            nextSvg = stablePose(x, y, r.samples[cursor + 2]);
+            foreground = motionPair(left, same ? nextSvg : left);
           }
           const o = { ...x.opt, dt: 1 / r.fps };
           for (const key of ["bass", "hit", "high", "level", "impact", "drop"])
@@ -5626,6 +5733,16 @@ SOFTWARE.
             same && x !== y && Math.abs(y.opt.t - o.t) < 0.5
               ? (y.opt.t - o.t) * mix
               : (ms - x.time) / 1000;
+          // Drive the camera on the export clock. A pause, seek or slow UI callback
+          // cannot send the background backwards or produce a one-frame fast forward.
+          if (visualTime === undefined) visualTime = o.t;
+          else {
+            const delta = o.t - priorSource;
+            const speed = Math.abs(delta - o.dt) < o.dt * 0.7 ? delta : o.dt;
+            visualTime += 0.8 * o.dt + 0.2 * speed;
+          }
+          priorSource = o.t;
+          o.t = visualTime;
           const canvas = buffers[i % buffers.length];
           const svg = selectOverlay(x, y, ms, mix, foreground);
           const cover =
@@ -5634,7 +5751,7 @@ SOFTWARE.
               : "none";
           const background = effects.draw({
             o,
-            ms,
+            ms: elapsed,
             opacity: x.opacity,
             screen: x.screen,
             glow: x.light,
@@ -6072,7 +6189,7 @@ SOFTWARE.
       "#prism .prism-offline:not([hidden]){position:absolute;z-index:10;top:1%;left:50%;transform:translateX(-50%);max-width:94%;width:max-content;text-align:center;background:#261c15f7;border:1px solid #ffbd6366;border-radius:16px;padding:4px 12px;font:600 clamp(10px,1vw,14px) system-ui;color:#ffdda5}";
     let disconnectedAt = Date.now();
     // created by prism.macroworks.co.uk
-    const releaseLabel = "Prism 16.28 · ",
+    const releaseLabel = "Prism 16.29 · ",
       releaseVersion = releaseLabel.split(" ")[1];
     // created by prism.macroworks.co.uk
     // Only a confirmed in-app update can arm this short-lived, single-use handoff.

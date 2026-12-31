@@ -495,3 +495,65 @@ test("letter animation endings preserve camera and neighbouring motion", () => {
       mid.includes("matrix(1,0,0,1,4,0)"),
   );
 });
+test("resume waits for actual movement and follows a seek without coasting", () => {
+  const P = { t: 4000, getProgress: () => P.t };
+  const tick = Function(
+    "P",
+    "let uri='a',oldRow,transportClock={};" +
+      section("function position(", "let echoes =") +
+      ";return position",
+  )(P);
+  assert.equal(tick(0, false), 4);
+  for (const ms of [100, 190, 390, 1100]) assert.equal(tick(ms, true), 4);
+  P.t = 4020;
+  assert.equal(tick(1120, true), 4.02);
+  P.t = 600;
+  assert.equal(tick(1130, true), 0.6);
+});
+test("only confirmed silent transport pauses are removed and resume anchors are independent", () => {
+  const code = require("node:fs").readFileSync(require.resolve("../src/server.cjs"), "utf8");
+  const plan = Function(
+    code.slice(code.indexOf("function planPauses("), code.indexOf("function audioPlan(")) +
+      ";return planPauses",
+  )();
+  const events = [
+    { from: 900, to: 4820 },
+    { from: 5950, to: 6500 },
+  ];
+  const quiet = (a, b) => (a >= 900 && b <= 4820) || (a >= 5950 && b <= 6550);
+  assert.equal(plan([], 0, 8600, quiet, 90), null);
+  assert.equal(
+    plan(events, 0, 8600, () => false, 90),
+    null,
+  );
+  const makeClock = Function(
+    section("function replayClock(", "async function exportPortrait(") + ";return replayClock",
+  )();
+  for (const fps of [60, 90]) {
+    const result = plan(events, 0, 8600, quiet, fps);
+    assert.equal(result.count, Math.round(4.08 * fps));
+    const clock = makeClock(result.timeline);
+    assert.equal(clock(800), 800);
+    assert.equal(clock(900), 4820);
+    assert.equal(clock(2030), 6500);
+    assert.equal(clock(2730), 7200);
+  }
+});
+test("offline smoothing attenuates a camera spike without blending words", () => {
+  const smooth = Function(
+    section("function stablePose(", "function motionPair(") + ";return stablePose",
+  )();
+  const frame = (time, x) => ({
+    time,
+    word: "test",
+    opt: {},
+    svg:
+      "transform: translate3d(" + x + "px,0px,0px) rotateZ(0deg) rotateY(0deg) rotateX(0deg) scale(1)",
+  });
+  const a = frame(0, 0),
+    b = frame(10, 10),
+    c = frame(20, 0);
+  assert.ok(smooth(a, b, c).includes("5.8px"));
+  c.word = "next";
+  assert.equal(smooth(a, b, c), b.svg);
+});
