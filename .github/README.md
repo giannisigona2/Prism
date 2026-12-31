@@ -1,7 +1,7 @@
 <p align="center"><img src="../PrismFiles/assets/prism.svg" width="90" alt="Prism"></p>
 <h1 align="center">Prism</h1>
 <p align="center">Fullscreen Spotify visuals that move with the beat. Word-synced effects for Spicetify.</p>
-<p align="center"><a href="https://github.com/giannisigona2/Prism/releases/download/v16.29/Prism-16.29.zip"><strong>Download Prism 16.29 for Windows x64</strong></a></p>
+<p align="center"><a href="https://github.com/giannisigona2/Prism/releases/download/v17.0/Prism-17.0.zip"><strong>Download Prism 17.0 for Windows x64</strong></a></p>
 
 | Prism | Christmas | New Year’s Eve |
 | :---: | :---: | :---: |
@@ -13,11 +13,16 @@
 2. Extract the ZIP and run **Setup.bat**. Setup handles Spicetify and keeps existing Prism settings and lyrics.
 3. Open Spotify and click **Prism** in the playback bar. Click **↺** on **Look** to return to Auto.
 
-**16.29** · Smoother Creator motion. Exports trim confirmed silent pauses and resync on resume.
+### Prism Creator · 17.0
 
-Press **C**, enter **Songs to record**, click **Record MP4**, then play. Prism counts the current song first, pauses after the last and exports one MP4 per song to Videos/Prism. Leave blank for manual clips.
+Open **Prism Creator** from your desktop for vertical 1080p exports at 60 or 90 fps. Requires Edge or Chrome and FFmpeg (`winget install Gyan.FFmpeg`).
 
-Queue limit is 99 songs or 60 minutes. Keep Spotify open during export. Requires Windows 11 and FFmpeg (winget install Gyan.FFmpeg). Only record audio you have permission to share.
+- Paste a Spotify link for a **silent** video with timed lyrics. Add sound in your editor.
+- Import your MP4 to keep its audio and rebuild the visuals. Add a track link if identification fails.
+
+First import downloads ~55 MB for local English vocal alignment. Uncertain words use estimates. Creator skips unverified matches and flags possible audio gaps.
+
+For live recording in Spotify, press **C**. Only share audio you have permission to use.
 
 <details>
 <summary>Privacy, startup and removal</summary>

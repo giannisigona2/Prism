@@ -1,0 +1,283 @@
+<!doctype html>
+<!-- created by prism.macroworks.co.uk -->
+<html lang="en">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>
+    Prism Creator
+  </title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      color: #f6f6ff;
+      background: #101019;
+      font:
+        14px/1.45 "Segoe UI",
+        sans-serif;
+      color-scheme: dark;
+    }
+    header,
+    footer,
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    header,
+    footer {
+      padding: 14px 22px;
+      border-bottom: 1px solid #ffffff15;
+    }
+    header b {
+      font-size: 20px;
+      letter-spacing: -0.6px;
+    }
+    header i {
+      width: 30px;
+      height: 29px;
+      background: linear-gradient(135deg, #64ffda, #8580ff, #fe63eb);
+      clip-path: polygon(50% 0, 100% 96%, 0 96%);
+    }
+    header small {
+      margin-left: auto;
+    }
+    main {
+      display: grid;
+      grid-template-columns: minmax(246px, 1fr) minmax(300px, 1.7fr) minmax(245px, 1fr);
+      min-height: calc(100vh - 131px);
+    }
+    aside {
+      padding: 22px;
+      min-width: 0;
+    }
+    h2 {
+      font-size: 15px;
+      margin: 0 0 13px;
+    }
+    input,
+    select,
+    button {
+      font: inherit;
+      min-width: 0;
+      max-width: 100%;
+      color: inherit;
+      padding: 10px 12px;
+      background: #1b1c2a;
+      border: 1px solid #ffffff1f;
+      border-radius: 10px;
+      accent-color: #92edff;
+    }
+    input:not([type="checkbox"]),
+    select {
+      width: 100%;
+    }
+    button {
+      cursor: pointer;
+      font-weight: 600;
+    }
+    button:hover {
+      border-color: #a693ff;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+    label {
+      display: block;
+      color: #c7c9dd;
+      margin: 12px 0;
+    }
+    label select,
+    label input[type="text"] {
+      margin-top: 4px;
+    }
+    hr {
+      border: 0;
+      border-top: 1px solid #ffffff19;
+      margin: 20px 0;
+    }
+    small,
+    #folder {
+      font-size: 12px;
+      color: #adb2cc;
+      overflow-wrap: anywhere;
+    }
+    #add,
+    #start {
+      background: linear-gradient(110deg, #7ef6e0, #93d8ff);
+      color: #0a1322;
+      border: 0;
+    }
+    #start,
+    #import {
+      width: 100%;
+      margin: 10px 0;
+    }
+    #stage {
+      background: radial-gradient(ellipse at 50% 40%, #22203d, #060710 73%);
+      display: grid;
+      align-content: center;
+      justify-items: center;
+      padding: 14px;
+    }
+    canvas {
+      background: #151323;
+      aspect-ratio: 9/16;
+      width: min(100%, max(245px, calc((100vh - 215px) * 0.5625)));
+      box-shadow: 0 14px 65px #0007;
+    }
+    #list button {
+      width: 100%;
+      margin-bottom: 7px;
+      text-align: left;
+      overflow-wrap: anywhere;
+    }
+    #list [aria-current="true"] {
+      border-color: #9385ff;
+      background: #2c2647;
+    }
+    #list span {
+      display: block;
+      color: #96edff;
+      font-size: 13px;
+    }
+    #details {
+      color: #f0c48d;
+      overflow-wrap: anywhere;
+      margin-bottom: 12px;
+    }
+    #time {
+      font-variant-numeric: tabular-nums;
+    }
+    #stage .row {
+      width: 100%;
+      margin-top: 16px;
+    }
+    #seek {
+      flex: 1;
+      padding: 0;
+    }
+    #link {
+      flex: 1;
+    }
+    footer {
+      border-top: 1px solid #ffffff12;
+    }
+    footer #pause {
+      margin-left: auto;
+    }
+    iframe {
+      position: fixed;
+      left: 0;
+      top: 0;
+      width: 1080px;
+      height: 1920px;
+      opacity: 0;
+      pointer-events: none;
+      z-index: -2;
+    }
+    #drop {
+      border: 1px dashed #a697ff66;
+      border-radius: 12px;
+      padding: 10px;
+    }
+    #drop.over {
+      background: #493971;
+    }
+    @media (max-width: 800px) {
+      main {
+        display: block;
+      }
+      canvas {
+        max-width: 300px;
+      }
+    }
+  </style>
+  <header><i></i><b>Prism Creator</b><small>Offline renderer &nbsp; / &nbsp; 17.0</small></header>
+  <main>
+    <aside>
+      <h2>Render queue</h2>
+      <form id="links" class="row">
+        <input
+          id="link"
+          aria-label="Spotify track link"
+          placeholder="Paste Spotify link"
+          required
+        /><button id="add">Add</button>
+      </form>
+      <small>Link exports are silent.</small>
+      <div id="drop">
+        <button id="import">Import MP4</button
+        ><input type="file" multiple accept=".mp4,video/mp4" id="files" hidden />
+        <small
+          >Drop videos here. English vocal analysis runs locally. First import downloads a 55 MB model
+          and runtime.</small
+        >
+      </div>
+      <hr />
+      <div id="list"></div>
+      <div id="details" aria-live="polite"></div>
+      <div class="row">
+        <button id="retry" hidden>Retry</button><button id="remove" hidden>Remove</button>
+      </div>
+    </aside>
+    <div id="stage">
+      <canvas width="1080" height="1920" aria-label="Portrait preview"></canvas>
+      <div class="row">
+        <button id="back" aria-label="Previous frame">‹</button
+        ><input type="range" id="seek" min="0" max="0" value="0" aria-label="Preview time" /><button
+          id="next"
+          aria-label="Next frame"
+        >
+          ›</button
+        ><output id="time">0.000 s</output>
+      </div>
+      <small id="hint">Add a track or recording to preview</small>
+    </div>
+    <aside>
+      <h2>Look and motion</h2>
+      <label
+        >Theme<select id="theme">
+          <option value="prism">Prism</option>
+          <option value="christmas">Christmas</option>
+          <option value="newyear">New Year's Eve</option>
+        </select></label
+      >
+      <label
+        >Effect<select id="look">
+          <option>Auto</option>
+        </select></label
+      >
+      <hr />
+      <h2>Creator overlay</h2>
+      <label><input type="checkbox" id="line" checked /> Full lyric line</label
+      ><label><input type="checkbox" id="headline" checked /> Headline</label>
+      <input
+        type="text"
+        id="first"
+        aria-label="First line"
+        value="I gave Spotify"
+        maxlength="32"
+      /><input type="text" id="second" aria-label="Second line" value="3D lyrics." maxlength="32" />
+      <label><input type="checkbox" id="mark" checked /> Prism logo</label
+      ><label><input type="checkbox" id="github" checked /> GitHub</label
+      ><label><input type="checkbox" id="site" checked /> Website and description</label>
+      <hr />
+      <h2>1080 × 1920 · MP4</h2>
+      <select aria-label="Export rate" id="fps">
+        <option value="60">60 fps · Social</option>
+        <option value="90">90 fps · Smooth</option></select
+      ><button id="start">Render queue</button>
+      <small
+        >Checks every frame and compares imported audio. Keep Creator open until checks finish.</small
+      >
+    </aside>
+  </main>
+  <footer>
+    <button id="choose">Save to</button><span id="folder"></span
+    ><button id="pause">Pause after job</button><button id="cancel" disabled>Cancel active job</button>
+  </footer>
+  <script src="desk.js"></script>
+</html>

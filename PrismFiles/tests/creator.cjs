@@ -1,0 +1,61 @@
+// created by prism.macroworks.co.uk
+const test = require("node:test"),
+  assert = require("node:assert/strict");
+const { matches, align, finish, analyse } = require("../src/timeline.cjs");
+const words = "bright lights across the city tonight".split(" ");
+const row = (offset = 0) => ({ slots: words.map((word, j) => ({ word, start: offset + j + 0.2, j })) });
+const heard = words.map((word, j) => ({ word, start: j + 0.2, conf: 0.97 }));
+test("local alignment recovers a clip offset and brackets a missed word", () => {
+  const match = matches(
+    [row(8)],
+    heard.filter((_, i) => i !== 2),
+    6,
+    8,
+  );
+  assert.ok(Math.abs(match.offset - 8) < 1e-9);
+  const slots = align(match, 6)[0].slots;
+  assert.equal(slots[2].basis, "estimated");
+  assert.ok(Math.abs(slots[2].start - 2.2) < 1e-9);
+  assert.equal(slots[3].basis, "aligned");
+  assert.equal(slots[3].start, 3.2);
+});
+test("rejects ambiguous choruses, unrelated vocals and low confidence", () => {
+  assert.equal(matches([row(), row(10)], heard, 6), null);
+  assert.equal(
+    matches(
+      [row()],
+      heard.map((h) => ({ ...h, word: "unrelated" })),
+      6,
+    ),
+    null,
+  );
+  assert.equal(
+    matches(
+      [row()],
+      heard.map((h) => ({ ...h, conf: 0.1 })),
+      6,
+    ),
+    null,
+  );
+  assert.equal(matches([row()], heard, 6, 25), null);
+});
+test("clips word tails at the next line and file boundary", () => {
+  const rows = finish(
+    [0, 0.4].map((start) => ({ start, slots: [{ word: "hello", start }] })),
+    0.72,
+  );
+  assert.equal(rows[0].slots[0].end, 0.4);
+  assert.equal(rows[1].end, 0.72);
+});
+test("measures attacks and reports an internal 30 ms gap without editing samples", () => {
+  const samples = Int16Array.from({ length: 32000 }, (_, i) =>
+    i >= 16000 && i < 16480 ? 0 : Math.sin(i * 0.03) * 12000,
+  );
+  const raw = Buffer.from(samples.buffer),
+    original = Buffer.from(raw);
+  const { levels, gaps } = analyse(raw);
+  assert.equal(levels.length, 200);
+  assert.deepEqual(gaps, [1]);
+  assert.ok(levels.some((l) => l[3] > 0));
+  assert.deepEqual(raw, original);
+});

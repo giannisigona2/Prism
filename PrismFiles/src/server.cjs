@@ -408,7 +408,7 @@ function enableRecording() {
   recorder.on("error", () => {});
   recorder.on("connection", (socket) => {
     let fps = 60;
-    const pauses = [];
+    const pauses = [],tags=[];
     const cuts = [0],
       stamp = new Date().toISOString().replace(/[:.]/g, "-");
     let ticker,
@@ -586,6 +586,7 @@ function enableRecording() {
             "256k",
             "-movflags",
             "+faststart",
+            ...(tags[index]?["-metadata","comment=Prism:"+tags[index]]:[]),
             "clip.mp4",
           ],
           { cwd: folder, windowsHide: true, stdio: ["pipe", "ignore", "ignore"] },
@@ -723,6 +724,7 @@ function enableRecording() {
           return;
         }
         if (start === undefined) return finish("Cancelled.");
+if(!binary && /^track:[a-zA-Z0-9]{22}:[0-9]{1,9}$/.test(String(data))){tags[cuts.length-1]=String(data).slice(6);return;}
         if (!binary && (String(data) === "suspend" || /^resume:[0-9]{1,3}$/.test(String(data)))) {
           const time = performance.now() - start,
             last = pauses.at(-1);

@@ -44,6 +44,10 @@ function Stop-PrismHelpers {
 # A running helper reads Update.ps1 afresh on every check. Keep its sockets
 # and the watcher alive when the release only changes the UI and updater.
 function Install-PrismFrontend {
+    foreach ($file in $creatorFiles) {
+        if (!(Test-Path -LiteralPath "$target\$file" -PathType Leaf)) { return $false }
+        if ($file -ne 'Prism Creator.exe' -and (Get-FileHash -LiteralPath "$target\$file").Hash -ne (Get-FileHash -LiteralPath "$source\$file").Hash) { return $false }
+    }
     $profile = if (Test-Path -LiteralPath "$target\config\config-xpui.ini") { "$target\config" } else { "$env:APPDATA\spicetify" }
     $config = Join-Path $profile 'config-xpui.ini'
     $live = Join-Path $env:APPDATA 'Spotify\Apps\xpui\extensions\Prism.js'
@@ -119,16 +123,19 @@ function Install-PrismFrontend {
     }
     return $true
 }
+$creatorFiles = @('src\Creator.cs','src\creator.cjs','src\timeline.cjs','src\creator.html','src\stage.html','src\stage.js','src\desk.js','Prism Creator.exe')
 function Install-PrismUpdate {
     if ((Get-FileHash -LiteralPath "$source\package-lock.json").Hash -ne (Get-FileHash -LiteralPath "$target\package-lock.json").Hash) {
         throw 'This build requires a different dependency set. No files have been changed.'
     }
     $files = 'src\Pulse.cs','src\Prism.js','src\formats.cjs','src\lookup.cjs','src\server.cjs','assets\prism.ico','assets\prism.svg','package.json','package-lock.json','NOTICE','LICENSE','Prism.exe'
+    $files += $creatorFiles
     foreach ($part in @($target,"$target\src","$target\assets","$target\runtime") + @($files | ForEach-Object {Join-Path $target $_})) {
+        if (!(Test-Path -LiteralPath $part) -and ($creatorFiles | Where-Object { "$target\$_" -eq $part })) { continue }
         if ((Get-Item -LiteralPath $part -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Linked install component skipped for safety: $part" }
     }
     foreach ($dir in 'src','assets') { [void][IO.Directory]::CreateDirectory("$rollback\$dir") }
-    foreach ($file in $files) { Copy-Item -LiteralPath "$target\$file" -Destination "$rollback\$file" }
+    foreach ($file in $files) { if (Test-Path -LiteralPath "$target\$file") { Copy-Item -LiteralPath "$target\$file" -Destination "$rollback\$file" } }
     if (Test-Path -LiteralPath "$target\src\Update.ps1") {
         if ((Get-Item -LiteralPath "$target\src\Update.ps1" -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Linked updater' }
         Copy-Item -LiteralPath "$target\src\Update.ps1" -Destination "$rollback\src\Update.ps1"
@@ -136,10 +143,11 @@ function Install-PrismUpdate {
     $files += 'src\Update.ps1'
     $compiler = Join-Path $env:windir 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
     Run-Checked $compiler @('/nologo','/target:winexe','/optimize+',"/win32icon:$source\assets\prism.ico","/out:$rollback\new.exe","$source\src\Pulse.cs")
-    foreach ($file in 'Prism.js','lookup.cjs','server.cjs','formats.cjs') { Run-Checked "$target\runtime\node.exe" @('--check',"$source\src\$file") }
+    Run-Checked $compiler @('/nologo','/target:winexe','/optimize+',"/win32icon:$source\assets\prism.ico","/out:$rollback\studio.exe","$source\src\Creator.cs")
+    foreach ($file in 'Prism.js','lookup.cjs','server.cjs','formats.cjs','timeline.cjs','creator.cjs','desk.js','stage.js') { Run-Checked "$target\runtime\node.exe" @('--check',"$source\src\$file") }
     Stop-PrismHelpers
     foreach ($file in $files) {
-        $from = if ($file -eq 'Prism.exe') { "$rollback\new.exe" } else { "$source\$file" }
+        $from = if ($file -eq 'Prism.exe') { "$rollback\new.exe" } elseif ($file -eq "Prism Creator.exe") { "$rollback\studio.exe" } else { "$source\$file" }
         $changed.Add($file)
         Copy-Item -LiteralPath $from -Destination "$target\$file" -Force
     }
@@ -148,7 +156,7 @@ function Install-PrismUpdate {
 function Restore-PrismUpdate {
     foreach ($file in $changed) {
         if (Test-Path -LiteralPath "$rollback\$file") { Copy-Item -LiteralPath "$rollback\$file" -Destination "$target\$file" -Force }
-        elseif ($file -eq 'src\Update.ps1' -and (Test-Path -LiteralPath "$target\$file")) { Remove-Item -LiteralPath "$target\$file" }
+        elseif (($file -eq 'src\Update.ps1' -or $file -in $creatorFiles) -and (Test-Path -LiteralPath "$target\$file")) { Remove-Item -LiteralPath "$target\$file" }
     }
 }
 
@@ -335,6 +343,7 @@ try {
     $compiler = Join-Path $env:windir 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
     Run-Checked $compiler @('/nologo','/target:winexe','/optimize+','/win32icon:assets\prism.ico','/out:Prism.exe','src\Pulse.cs')
     }
+    if (!$updating) { Run-Checked $compiler @('/nologo','/target:winexe','/optimize+','/win32icon:assets\prism.ico','/out:Prism Creator.exe','src\Creator.cs') }
     $cli = (Get-Command spicetify.exe -ErrorAction SilentlyContinue).Source
     if (!$cli) { $cli = Join-Path $env:LOCALAPPDATA 'spicetify\spicetify.exe' }
     if ($updating -and (Test-Path -LiteralPath "$target\spicetify\spicetify.exe")) {
@@ -387,6 +396,12 @@ try {
     $shortcut.WorkingDirectory = $target
     $shortcut.IconLocation = "$target\assets\prism.ico,0"
     $shortcut.Save()
+    $studioShortcut = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $desktop 'Prism Creator.lnk'))
+    $studioShortcut.TargetPath = "$target\Prism Creator.exe"
+    $studioShortcut.WorkingDirectory = $target
+    $studioShortcut.Arguments = ''
+    $studioShortcut.IconLocation = "$target\assets\prism.ico,0"
+    $studioShortcut.Save()
     # created by prism.macroworks.co.uk
     # Use only Explorer's offered shortcut actions. Never edit the Taskband registry.
     $pinNote = ''
@@ -429,7 +444,7 @@ try {
 } finally { Pop-Location }
 if ($updating -and $applied) {
     try {
-        foreach ($file in @($changed.ToArray()) + @('new.exe','previous.js','previous.lnk','original.ini')) {
+        foreach ($file in @($changed.ToArray()) + @('studio.exe','new.exe','previous.js','previous.lnk','original.ini')) {
             $saved = Join-Path $rollback $file
             if (Test-Path -LiteralPath $saved -PathType Leaf) { Remove-Item -LiteralPath $saved }
         }

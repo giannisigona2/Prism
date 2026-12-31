@@ -18,9 +18,15 @@ jobs:
       - run: npm test
       - run: node --check src/Prism.js
       - run: node --check src/server.cjs
+      - run: node --check src/creator.cjs
+      - run: node --check src/stage.js
+      - run: node --check src/desk.js
+      - run: node --test tests/creator.cjs
       - shell: powershell
         run: |
           $ErrorActionPreference = "Stop"
           [void][scriptblock]::Create((Get-Content setup/Install.ps1 -Raw))
+          & "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /win32icon:assets\prism.ico /out:Creator.exe src\Creator.cs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /win32icon:assets\prism.ico /out:Prism.exe src\Pulse.cs
 # created by prism.macroworks.co.uk

@@ -902,6 +902,7 @@
       active = false;
     let lastOnset = -Infinity;
     function connect() {
+      if(S.creatorHost)return;
       if (socket || el.hidden || performance.now() < retry) return;
       retry = performance.now() + 3000;
       try {
@@ -4091,7 +4092,7 @@ THE SOFTWARE.
       // Keep instrumental gaps clear instead of flashing a miniature title between cues.
       const word =
         s?.word ||
-        (gap || (creator && lyrics.length && time >= lyrics[0].start) ? "" : title || "Prism");
+        (gap || (creator && lyrics.length && (S.creatorHost || time >= lyrics[0].start)) ? "" : title || "Prism");
       if (oldWord !== s || hero.textContent !== word) {
         const newCue = hero.textContent !== word || hero.dataset.cue !== String(s?.start);
         hero.dataset.cue = String(s?.start);
@@ -4504,7 +4505,8 @@ THE SOFTWARE.
       }
       const beat = at(beats, t),
         seg = at(segments, t);
-      const live = now - stamp < 125;
+      if(S.creatorHost){levels=S.creatorHost.levels(t);stamp=now;}
+const live = now - stamp < 125;
       const grid = beat ? Math.exp(-11 * (t - beat.start)) : 0;
       const energy = seg ? Math.min(1, Math.max(0, 1 + seg.loudness_max / 35)) : 0;
       const inferred = predict(uri, t, live, levels.level, levels.hit, levels.seq, playing);
@@ -4634,7 +4636,7 @@ THE SOFTWARE.
       }
       const forWords =
         badgeRows === lyrics ? badge.dataset.type === "words" : lyrics.some((r) => r.slots?.length);
-      if (playing && forWords) displayTime += Math.min(0.014, dt * 0.55);
+      if (!S.creatorHost && playing && forWords) displayTime += Math.min(0.014, dt * 0.55);
       settleCues(displayTime);
       showWords(displayTime, fx.punch, fx.impact, w, h, fx.flight);
       if (playing && theme === "prism") wordWake(now, fx.impact, fx.punch);
@@ -4904,7 +4906,7 @@ SOFTWARE.
     }
     function closeClip(r) {
       packSamples(r);
-      r.clips.push({ parts: r.parts, album: r.album || { cover: "none" } });
+      r.tagged=false;r.clips.push({ parts: r.parts, album: r.album || { cover: "none" } });
       r.parts = [];
       r.samples = [];
       r.art = undefined;
@@ -4963,7 +4965,8 @@ SOFTWARE.
     }
     const hiddenAnimations = new WeakMap();
     function advanceHiddenAnimation(anim, now) {
-      if (!document.hidden) {
+      if(S.creatorHost)return;
+if (!document.hidden) {
         hiddenAnimations.delete(anim);
         return;
       }
@@ -5152,6 +5155,12 @@ SOFTWARE.
         }
         r.samples = [];
         r.ack = r.sent = 0;
+initPortrait(r);
+      };
+    };
+    // Only the portrait subtree is serialized. Skip the desktop skin and keyframes
+    // (animated styles have already been sampled) on every SVG decode.
+    function initPortrait(r){
         r.style =
           portraitStyles() +
           " #prism.creator, #prism.creator .creator-frame{position:absolute!important;inset:0!important;transform:none!important;background:transparent!important} #prism *{animation:none!important;transition:none!important;will-change:auto!important} #prism .hero{text-rendering:geometricPrecision} #prism .mist{display:none!important}";
@@ -5162,11 +5171,8 @@ SOFTWARE.
               r.style +
               "]]></style>",
           );
-      };
-    };
-    // Only the portrait subtree is serialized. Skip the desktop skin and keyframes
-    // (animated styles have already been sampled) on every SVG decode.
-    function portraitStyles() {
+}
+function portraitStyles() {
       if (!css.sheet) return css.textContent;
       return Array.from(css.sheet.cssRules)
         .filter(
@@ -5276,7 +5282,8 @@ SOFTWARE.
           screen: style.mixBlendMode === "screen",
           light: light ? Number(getComputedStyle(light).opacity) : 0,
         });
-        if (r.limit && r.samples.length >= 60) packSamples(r);
+        if (!r.offline && !r.tagged && /^spotify:track:[A-Za-z0-9]{22}$/.test(uri)){r.ws.send("track:"+uri.slice(14)+":"+Math.max(0,Math.round((displayTime||0)*1000-time)));r.tagged=true;}
+if (r.limit && r.samples.length >= 60) packSamples(r);
       } catch {
         r.error = "Unable to sample the portrait.";
         r.ws.close();
@@ -5484,7 +5491,7 @@ SOFTWARE.
           makeLight,
           portraitBackground,
           exportWorker,
-          "exportWorker();",
+          "let randomSeed=42;Math.random=()=>((randomSeed=Math.imul(1664525,randomSeed)+1013904223>>>0)/4294967296);exportWorker();",
         ].join("\n");
         const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
         try {
@@ -5618,7 +5625,7 @@ SOFTWARE.
       brand.src = r.prefix + encodeURIComponent(r.brand);
       const brandReady = brand.decode().then(() => badge.getContext("2d").drawImage(brand, 0, 0));
       brandReady.catch(() => {});
-      let gpu = await creatorEncoder(r, W, H);
+      let gpu = r.preview?null:await creatorEncoder(r,W,H);
       const buffers = Array.from({ length: 9 }, () => new OffscreenCanvas(W, H));
       const jobs = [];
       let visualTime, priorSource, priorSample, nextSample, nextSvg;
@@ -5626,7 +5633,7 @@ SOFTWARE.
         previous = -1,
         foreground;
       let lastCover, encodedCover, cachedOverlay, cachedSVG;
-      async function composite(canvas, svg, cover, background) {
+      async function composite(canvas, svg, cover, background,frameIndex) {
         if (lastCover !== cover) {
           lastCover = cover;
           cachedSVG = null;
@@ -5649,13 +5656,14 @@ SOFTWARE.
           ctx.drawImage(overlay, 0, 0);
           await brandReady;
           ctx.drawImage(badge, 0, 0);
+if(r.offline&&!r.preview){S.creatorHost.inspect(canvas,frameIndex);r.maps??=[];r.maps[frameIndex]=canvas.signature;}
         } finally {
           bitmap.close();
         }
-        return gpu ? canvas : canvas.convertToBlob({ type: "image/jpeg", quality: 0.97 });
+        return gpu || r.preview ? canvas : canvas.convertToBlob({ type: "image/jpeg", quality: 0.97 });
       }
       const send = async () => {
-        let frame = await jobs.shift();
+        let frame = await jobs.shift();if(r.preview){r.preview.show(frame);return;}if(r.offline){r.ws.send(r.maps[r.sent]);delete r.maps[r.sent]}
         if (!frame || r.ws.readyState !== 1) throw Error();
         while (r.ws.bufferedAmount > 4000000 || r.sent - r.ack >= 12) {
           await new Promise((done) => {
@@ -5693,7 +5701,8 @@ SOFTWARE.
       try {
         for (let i = 0; i < total; i++) {
           if (r.ws.readyState !== 1) throw Error();
-          const elapsed = (i * 1000) / r.fps,
+          if(r.offline&&i>0)r.step(i);
+const elapsed = r.preview?r.preview.ms:(i * 1000) / r.fps,
             ms = sourceAt(elapsed);
           while (
             r.limit &&
@@ -5718,7 +5727,7 @@ SOFTWARE.
             x === y || !same
               ? 0
               : Math.min(1, Math.max(0, (ms - x.time) / Math.max(0.01, y.time - x.time)));
-          if (cursor !== previous) {
+          if (r.offline || cursor !== previous) {
             previous = cursor;
             const left =
               nextSample === x ? nextSvg : stablePose(r.samples[cursor - 1] || priorSample, x, y);
@@ -5756,7 +5765,7 @@ SOFTWARE.
             screen: x.screen,
             glow: x.light,
           });
-          const job = composite(canvas, svg, cover, background);
+          const job = composite(canvas,svg,cover,background,i);
           job.catch(() => {});
           jobs.push(job);
           if (jobs.length === buffers.length) await send();
@@ -6037,6 +6046,7 @@ SOFTWARE.
         } catch {}
     }
     function wake() {
+if(S.creatorHost)return;
       el.classList.remove("idle");
       clearTimeout(timer);
       timer = setTimeout(() => {
@@ -6189,7 +6199,7 @@ SOFTWARE.
       "#prism .prism-offline:not([hidden]){position:absolute;z-index:10;top:1%;left:50%;transform:translateX(-50%);max-width:94%;width:max-content;text-align:center;background:#261c15f7;border:1px solid #ffbd6366;border-radius:16px;padding:4px 12px;font:600 clamp(10px,1vw,14px) system-ui;color:#ffdda5}";
     let disconnectedAt = Date.now();
     // created by prism.macroworks.co.uk
-    const releaseLabel = "Prism 16.29 · ",
+    const releaseLabel = "Prism 17.0 · ",
       releaseVersion = releaseLabel.split(" ")[1];
     // created by prism.macroworks.co.uk
     // Only a confirmed in-app update can arm this short-lived, single-use handoff.
@@ -6942,6 +6952,40 @@ html .prism-release.busy .prism-upgrade path{visibility:hidden}
 @media(max-width:720px){#prism header .prism-full .prism-upgrade{font-size:12px;padding:0 9px}#prism header .prism-full{padding:2px}}
 @media(prefers-reduced-motion:reduce){html .prism-release.busy .prism-upgrade svg{animation:none}}
 `;
+// created by prism.macroworks.co.uk
+// Use the same director, cue layout, WebGL, typography and encoder as the extension.
+// A separate document owns each job. No timers drive this clock.
+if (S.creatorHost) {
+ const host=S.creatorHost;
+ host.ready(async (job,ws,preview)=>{
+ const {fps,options,levels}=job;
+ uri=P.data.item.uri;title=job.title;el.hidden=false;
+ palette(...job.colors);
+ lyrics=job.rows;source="Creator";priority=5;
+ Object.assign(creatorOptions,options);
+ selectTheme(options.theme);
+ setCreator(true);
+ const r=recording={fps,start:1,epoch:1000,ws,ack:0,sent:0,samples:[],time:-Infinity,preview,offline:true};
+ host.ack=n=>{r.ack=n;r.drain?.()};initPortrait(r);
+ r.art=art=job.art||"";
+ r.album={cover:art?"url("+art+")":"none"};
+ cover.classList.toggle("empty",!art);
+ prev=1000;
+ r.step=i=>{
+ const ms=i*1000/fps;
+ host.tick(ms);
+ r.samples.length=0;
+ renderFrame(true);
+ if(!r.samples.length)throw Error("No offline frame at "+i);
+ const sample=r.samples[0];
+ if(oldWord?.word&&sample.word!==oldWord.word)throw Error("Missing visible cue at "+i);
+ return sample;
+ };
+ r.step(0);
+ await exportPortrait(r,preview?1:Math.ceil(job.duration*fps));
+ },views);
+ return;
+}
     selectTheme(theme);
     track();
     P.addEventListener("songchange", track);
