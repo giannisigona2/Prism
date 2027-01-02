@@ -74,12 +74,16 @@ function draw() {
   );
   q("retry").hidden =
     !selected ||
+    selected.needs ||
     selected.loading ||
     selected === active ||
     (!!selected.plan && !selected.output && !selected.reason);
   q("remove").hidden = !selected || selected.loading || selected === active;
   q("cancel").disabled = !active;
-  q("start").disabled = running || !jobs.some((j) => j.loading || (j.plan && !j.reason && !j.output));
+  q("start").disabled =
+    running ||
+    (!(selected?.needs && trackId()) &&
+      !jobs.some((j) => j.loading || (j.plan && !j.reason && !j.output)));
   text("add", selected?.needs ? "Match" : "Add");
 }
 function select(job) {
@@ -139,7 +143,11 @@ function stage(job, isPreview, ms, finish) {
       value.close();
       text(
         "hint",
-        job.plan.hasAudio ? "Original audio · Local alignment" : "Silent · Add audio in TikTok",
+        job.plan.hasAudio
+          ? isMp3(job.file)
+            ? "MP3 · Local alignment"
+            : "Original audio · Local alignment"
+          : "Silent · Add audio in TikTok",
       );
       stop();
     }
@@ -176,9 +184,9 @@ async function prepare(job) {
   draw();
   try {
     if (job.file && !job.uploaded) {
-      job.state = "Reading MP4";
+      job.state = isMp3(job.file) ? "Preparing MP3" : "Reading MP4";
       draw();
-      await api("upload/" + job.key, job.file);
+      await api((isMp3(job.file) ? "mp3/" : "upload/") + job.key, job.file);
       job.uploaded = true;
     }
     job.state = job.file
@@ -216,6 +224,14 @@ function schedule(j) {
   pending = pending.then(() => prepare(j));
   draw();
 }
+const isMp3 = (file) => /\.mp3$/i.test(file?.name || "");
+function trackId() {
+  return q("link")
+    .value.trim()
+    .match(
+      /^(?:https:\/\/open\.spotify\.com\/(?:intl-[a-z]+\/)?track\/|spotify:track:)([a-zA-Z0-9]{22})\/?(?:[?#].*)?$/i,
+    )?.[1];
+}
 function add(file, id) {
   const j = {
     key: crypto.randomUUID(),
@@ -227,30 +243,44 @@ function add(file, id) {
     colors: ["#71ecff", "#bb70ff"],
   };
   jobs.push(j);
+  if (isMp3(file) && !id) {
+    j.needs = true;
+    j.state = "Paste Spotify link";
+    j.reason = "Paste the matching track link above. Then click Render queue.";
+    select(j);
+    q("link").focus();
+    return;
+  }
   select(j);
   schedule(j);
 }
 q("links").onsubmit = (e) => {
   e.preventDefault();
-  const id = q("link")
-    .value.trim()
-    .match(
-      /^(?:https:\/\/open\.spotify\.com\/(?:intl-[a-z]+\/)?track\/|spotify:track:)([a-zA-Z0-9]{22})(?:\?.*)?$/,
-    )?.[1];
+  const id = trackId();
   if (!id) {
     text("details", "Paste a Spotify track link.");
     return;
   }
-  if (selected?.needs) {
+  if (
+    selected?.needs ||
+    (isMp3(selected?.file) && selected.reason && !selected.loading && selected !== active)
+  ) {
     selected.id = id;
     selected.needs = false;
+    selected.reason = "";
+    selected.plan = null;
     schedule(selected);
   } else add(null, id);
   q("link").value = "";
 };
 function files(list) {
   for (const file of list)
-    if (/\.mp4$/i.test(file.name)) {
+    if (/\.(mp4|mp3)$/i.test(file.name)) {
+      if (isMp3(file) && trackId()) {
+        add(file, trackId());
+        q("link").value = "";
+        continue;
+      }
       if (selected?.noAudio && !selected.loading) {
         selected.file = file;
         selected.noAudio = false;
@@ -259,6 +289,7 @@ function files(list) {
       } else add(file);
     }
 }
+q("link").oninput = draw;
 q("import").onclick = () => q("files").click();
 q("files").onchange = (e) => {
   files(e.target.files);
@@ -310,6 +341,7 @@ q("pause").onclick = () => {
 };
 q("start").onclick = async () => {
   if (running || paused) return;
+  if (selected?.needs && trackId()) q("links").requestSubmit();
   running = true;
   draw();
   await pending;

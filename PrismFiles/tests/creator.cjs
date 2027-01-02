@@ -47,9 +47,55 @@ test("clips word tails at the next line and file boundary", () => {
   assert.equal(rows[0].slots[0].end, 0.4);
   assert.equal(rows[1].end, 0.72);
 });
-test("links without a matched file never default to a silent export",async()=>{
-  const {prepare}=require("../src/creator.cjs");
-  await assert.rejects(prepare({id:"1122334455667788990011"},new AbortController().signal),/Needs audio/);
+test("links without a matched file never default to a silent export", async () => {
+  const { prepare } = require("../src/creator.cjs");
+  await assert.rejects(
+    prepare({ id: "1122334455667788990011" }, new AbortController().signal),
+    /Needs audio/,
+  );
+});
+test("MP3 import creates a 48 kHz AAC master without changing the source", async (t) => {
+  const { execFileSync, spawnSync } = require("node:child_process");
+  const fs = require("node:fs"),
+    path = require("node:path"),
+    os = require("node:os");
+  if (
+    process.platform !== "win32" ||
+    ["ffmpeg", "ffprobe"].some((bin) => spawnSync(bin, ["-version"]).status !== 0)
+  )
+    return t.skip("Needs Windows FFmpeg");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "prism-mp3-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const source = path.join(dir, "audio input.mp3"),
+    dest = path.join(dir, "master.m4a");
+  execFileSync("ffmpeg", [
+    "-v",
+    "error",
+    "-f",
+    "lavfi",
+    "-i",
+    "anoisesrc=d=1:r=44100:seed=3",
+    "-ac",
+    "2",
+    "-c:a",
+    "libmp3lame",
+    source,
+  ]);
+  const original = fs.readFileSync(source);
+  const { importMp3 } = require("../src/creator.cjs");
+  const info = await importMp3(source, dest, new AbortController().signal);
+  assert.equal(info.codec, "aac");
+  assert.ok(Math.abs(info.duration - 1) < 0.03);
+  const stream = JSON.parse(
+    execFileSync("ffprobe", ["-v", "error", "-show_streams", "-of", "json", dest]),
+  ).streams[0];
+  assert.equal(+stream.sample_rate, 48000);
+  assert.equal(stream.channels, 2);
+  assert.deepEqual(fs.readFileSync(source), original);
+  fs.writeFileSync(path.join(dir, "invalid.mp3"), "invalid");
+  await assert.rejects(
+    importMp3(path.join(dir, "invalid.mp3"), path.join(dir, "bad.m4a"), new AbortController().signal),
+  );
 });
 test("reports an internal 30 ms gap without editing samples", () => {
   const samples = Int16Array.from({ length: 32000 }, (_, i) =>

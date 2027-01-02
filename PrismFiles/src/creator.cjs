@@ -177,6 +177,43 @@ const mediaArgs = [
   "-use_absolute_path",
   "0",
 ];
+// Prepare one AAC master. The meter, vocal aligner and final mux all read this same file.
+async function importMp3(source, dest, signal) {
+  await run(
+    ff(),
+    [
+      "-nostdin",
+      "-v",
+      "error",
+      "-xerror",
+      "-protocol_whitelist",
+      "file",
+      "-f",
+      "mp3",
+      "-i",
+      source,
+      "-map",
+      "0:a:0",
+      "-map_metadata",
+      "-1",
+      "-vn",
+      "-t",
+      "3607",
+      "-c:a",
+      "aac",
+      "-b:a",
+      "320k",
+      "-ar",
+      "48000",
+      "-f",
+      "ipod",
+      "-n",
+      dest,
+    ],
+    { signal },
+  );
+  return inspect(dest, signal);
+}
 async function inspect(file, signal) {
   const info = JSON.parse(
     await run(
@@ -194,7 +231,7 @@ async function inspect(file, signal) {
   );
   const audio = info.streams.find((t) => t.codec_type === "audio");
   if (!audio || !(+audio.duration > 0 && audio.duration <= 3605))
-    throw Error("Skipped · Need an MP4 with an audio track up to one hour.");
+    throw Error("Skipped · Use an MP3 or MP4 with audio up to one hour.");
   const tag = String(info.format?.tags?.comment || "").match(/Prism:([a-zA-Z0-9]{22}):(\d+)/);
   return {
     id: tag?.[1],
@@ -240,9 +277,7 @@ async function prepare(job, signal) {
   if (!file) {
     if (!valid(id)) throw Error("Invalid Spotify link");
     if (!job.silent)
-      throw Error(
-        "Needs audio · No matching recording with sound. Import the MP4 with audio to continue.",
-      );
+      throw Error("Needs audio · No matching recording with sound. Import your MP3 or MP4 to continue.");
     const data = await sheet(id);
     if (data.approx) warnings.push("Length estimated from last lyric");
     return {
@@ -604,10 +639,22 @@ function serve() {
       }
       const [op, key] = route.split("/");
       if (!/^[a-f0-9-]{36}$/.test(key)) throw Error("Invalid job");
-      if (op === "upload") {
-        const file = path.join(tmp, key + ".mp4");
-        await pipeline(req, fs.createWriteStream(file, { flags: "wx" }));
-        jobs.set(key, { key, file, uploaded: true });
+      if (op === "mp3" || op === "upload") {
+        if (jobs.get(key)?.busy || jobs.get(key)?.uploaded) throw Error("File already in use");
+        const mp3 = op === "mp3";
+        const file = path.join(tmp, uid() + (mp3 ? ".m4a" : ".mp4"));
+        const source = mp3 ? path.join(tmp, uid() + ".mp3") : file;
+        try {
+          await pipeline(req, fs.createWriteStream(source, { flags: "wx" }));
+          if (mp3) await importMp3(source, file, AbortSignal.timeout(600000));
+          jobs.set(key, { key, file, uploaded: true, mp3 });
+        } catch (e) {
+          await fs.promises.rm(file, { force: true });
+          if (mp3) throw Error("MP3 import failed. " + e.message.slice(-220));
+          throw e;
+        } finally {
+          if (mp3) await fs.promises.rm(source, { force: true });
+        }
         return reply({ ok: true });
       }
       const job = jobs.get(key) || { key };
@@ -715,4 +762,4 @@ function serve() {
   process.on("SIGTERM", shutdown);
 }
 if (require.main === module) serve();
-module.exports = { localSource, prepare, verify, inspect, findLocal, metadata, sheet };
+module.exports = { importMp3, localSource, prepare, verify, inspect, findLocal, metadata, sheet };

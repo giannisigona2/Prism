@@ -6,7 +6,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-$installed = '17.1'
+$installed = '17.2'
 $installRoot = Split-Path -Parent $PSScriptRoot
 function Get-PrismRelease($release, $current) {
     if ($release.draft -or $release.prerelease -or $release.tag_name -cnotmatch '^v(\d+\.\d+(?:\.\d+)?)$') { return }
