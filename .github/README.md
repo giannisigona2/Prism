@@ -1,7 +1,7 @@
 <p align="center"><img src="../PrismFiles/assets/prism.svg" width="90" alt="Prism"></p>
 <h1 align="center">Prism</h1>
 <p align="center">Fullscreen Spotify visuals that move with the beat. Word-synced effects for Spicetify.</p>
-<p align="center"><a href="https://github.com/giannisigona2/Prism/releases/download/v17.3/Prism-17.3.zip"><strong>Download Prism 17.3 for Windows x64</strong></a></p>
+<p align="center"><a href="https://github.com/giannisigona2/Prism/releases/download/v17.4/Prism-17.4.zip"><strong>Download Prism 17.4 for Windows x64</strong></a></p>
 
 | Prism | Christmas | New Year’s Eve |
 | :---: | :---: | :---: |
@@ -13,7 +13,7 @@
 2. Extract the ZIP and run **Setup.bat**. Setup handles Spicetify and keeps existing Prism settings and lyrics.
 3. Open Spotify and click **Prism** in the playback bar. Click **↺** on **Look** to return to Auto.
 
-### Prism Creator · 17.3
+### Prism Creator · 17.4
 
 Open **Prism Creator** from your desktop for vertical 1080p exports at 60 or 90 fps. Requires Edge or Chrome and FFmpeg (`winget install Gyan.FFmpeg`).
 
@@ -21,7 +21,7 @@ Open **Prism Creator** from your desktop for vertical 1080p exports at 60 or 90 
 - Paste a Spotify link to match a tagged recording in Videos/Prism or your output folder. Missing audio blocks export unless you select **Silent video only**.
 - Import your MP4 to keep its audio and rebuild the visuals. Add a track link if identification fails.
 
-English vocal analysis runs locally. First use downloads ~55 MB. Line timings and difficult matches trigger a second model (~160 MB) that aligns the known lyrics to the audio. Creator reports matched and estimated words and skips unverified tracks.
+English vocal analysis runs locally. First use downloads ~55 MB. Line timings and difficult matches trigger a second model (~160 MB) that aligns the known lyrics to the audio. Creator checks difficult vocals in up to five passes and reports how many word times are estimated. Use **Save to** to choose a drive with enough space.
 
 For live recording in Spotify, press **C**. Only share audio you have permission to use.
 

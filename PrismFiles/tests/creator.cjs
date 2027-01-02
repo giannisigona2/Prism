@@ -122,6 +122,35 @@ test("MP3 import creates a 48 kHz AAC master without changing the source", async
     importMp3(path.join(dir, "invalid.mp3"), path.join(dir, "bad.m4a"), new AbortController().signal),
   );
 });
+test("space checks and encoder errors tell the user how to recover", () => {
+  const { checkSpace, encoderError } = require("../src/creator.cjs");
+  assert.throws(
+    () => checkSpace("C:/Videos", { fps: 90, duration: 174 }, 1200000000),
+    /Low disk space.*Save to/,
+  );
+  assert.ok(checkSpace("D:/Videos", { fps: 90, duration: 174 }, 80000000000) > 1800000000);
+  assert.match(encoderError("No space left on device", 1).message, /Save to/);
+  assert.match(encoderError("Invalid data found", 1).message, /Invalid data/);
+});
+test("multiple passes use the original clock, reject distant recordings and require evidence", () => {
+  const { combinePasses, onClock } = require("../src/timeline.cjs");
+  const scores = new Float32Array(120 * 32);
+  scores[110 * 32] = 5;
+  assert.equal(onClock(scores, 90, 0.8, 0.2)[80 * 32], 5);
+  function pass(offset, strong, partial) {
+    const words = Array.from({ length: 6 }, (_, i) => ({
+      time: i,
+      hits: i === partial ? [{ j: 0, delta: -0.3, t: i + 0.02 }] : [],
+    }));
+    return { offset, words, anchors: strong.map((i) => ({ w: words[i], t: i })) };
+  }
+  const m = combinePasses([pass(0, [0, 3], 1), pass(0.05, [2, 3], 1), pass(7, [4, 5], 4)], 6);
+  assert.deepEqual(
+    m.anchors.map((a) => a.t),
+    [0, 1, 2, 3],
+  );
+  assert.equal(combinePasses([null], 6), null);
+});
 test("reports an internal 30 ms gap without editing samples", () => {
   const samples = Int16Array.from({ length: 32000 }, (_, i) =>
     i >= 16000 && i < 16480 ? 0 : Math.sin(i * 0.03) * 12000,

@@ -378,4 +378,66 @@ function forceWords(rows, z, duration, known) {
   };
 }
 
-module.exports = { matches, align, finish, analyse, forceWords, emissions };
+// Return each acoustic pass to the original sample clock before comparing onsets.
+function onClock(logits, frames, speed = 1, lead = 0) {
+  if (speed === 1 && !lead) return logits;
+  const result = new Float32Array(frames * 32);
+  for (let i = 0; i < frames; i++) {
+    const j = Math.min(logits.length / 32 - 1, Math.round(i / speed + lead * 50));
+    result.set(logits.subarray(j * 32, j * 32 + 32), i * 32);
+  }
+  return result;
+}
+function combinePasses(passes, duration) {
+  const valid = passes.filter(Boolean);
+  if (!valid.length) return null;
+  const primary = valid.reduce((best, p) => (p.anchors.length > best.anchors.length ? p : best));
+  const usable = valid.filter(
+    (p) => p.words.length === primary.words.length && Math.abs(p.offset - primary.offset) < 0.7,
+  );
+  if (usable.length === 1) return primary;
+  const { words } = primary;
+  const observations = words.map(() => []);
+  for (const p of usable) {
+    const map = new Map(p.anchors.map((a) => [a.w, a.t]));
+    p.words.forEach((w, i) => {
+      if (map.has(w)) observations[i].push({ t: map.get(w), strong: true, p });
+      else {
+        // A partial character match needs corroboration in a separate pass.
+        const h = w.hits?.[0];
+        if (h && h.j === 0 && h.delta > -0.8)
+          observations[i].push({ t: Math.max(0, h.t - 0.02), strong: false, p });
+      }
+    });
+  }
+  const anchors = [];
+  for (const [i, obs] of observations.entries()) {
+    if (!obs.length) continue;
+    const w = words[i];
+    const choices = obs
+      .map((x) => {
+        const near = obs.filter((y) => Math.abs(y.t - x.t) <= 0.085);
+        const reliable = near.filter((y) => y.strong);
+        const t = near.reduce((s, v) => s + v.t, 0) / near.length;
+        const score =
+          near.length * 2 +
+          reliable.length +
+          (x.p === primary ? 0.2 : 0) -
+          Math.abs(w.time - primary.offset - t);
+        return { score, t, ok: reliable.length > 0 || near.length >= 2 };
+      })
+      .filter((x) => x.ok && Math.abs(w.time - primary.offset - x.t) < 1.05)
+      .sort((a, b) => b.score - a.score);
+    if (!choices.length) continue;
+    const { t, score } = choices[0];
+    const last = anchors.at(-1);
+    if (last && (last.t + 0.035 > t || last.w.time >= w.time)) {
+      if (score <= last.score || anchors.at(-2)?.t + 0.035 > t) continue;
+      anchors.pop();
+    }
+    if (t < duration) anchors.push({ w, t, score });
+  }
+  if (anchors.length < primary.anchors.length) return primary;
+  return { ...primary, anchors, score: anchors.length, passes: usable.length };
+}
+module.exports = { matches, align, finish, analyse, forceWords, emissions, onClock, combinePasses };

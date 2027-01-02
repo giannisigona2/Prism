@@ -9,7 +9,16 @@ const fs = require("node:fs"),
   { pipeline } = require("node:stream/promises"),
   { WebSocketServer } = require("ws"),
   { lookup } = require("./lookup.cjs"),
-  { analyse, align, finish, matches, forceWords, emissions } = require("./timeline.cjs");
+  {
+    analyse,
+    align,
+    finish,
+    matches,
+    forceWords,
+    emissions,
+    onClock,
+    combinePasses,
+  } = require("./timeline.cjs");
 const root = path.dirname(__dirname),
   home = os.homedir(),
   tracks = path.join(root, "data", "Tracks"),
@@ -398,17 +407,61 @@ async function prepare(job, signal) {
   const sparse =
     !match ||
     match.anchors.length <
-      0.5 * match.words.filter((w) => w.time >= match.offset && w.time < match.offset + duration).length;
+      0.85 *
+        match.words.filter((w) => w.time >= match.offset && w.time < match.offset + duration).length;
   if (sparse || lineOnly || Math.abs(match.offset - (known ?? 0)) > 1) {
     try {
       const { ort, model } = await acousticEngine(signal);
-      const z = await emissions(ort, model, raw, signal);
-      const forced = forceWords(data.rows, z, duration, known);
-      if (forced && (!match || forced.anchors.length > match.anchors.length || lineOnly)) match = forced;
+      const passes = [];
+      const variants = [
+        ["", 1, 0],
+        ["adelay=470:all=1", 1, 0.47],
+        ["highpass=f=85,asetrate=15360,aresample=16000,adelay=210:all=1", 0.96, 0.21],
+        ["asetrate=16640,aresample=16000,adelay=130:all=1", 1.04, 0.13],
+        ["highpass=f=110,adelay=730:all=1", 1, 0.73],
+      ];
+      const frames = Math.ceil(raw.length / 640);
+      for (const [i, [filter, speed, lead]] of variants.entries()) {
+        job.progress = "Vocal alignment · Pass " + (i + 1) + " of " + variants.length;
+        signal.throwIfAborted();
+        const input = filter
+          ? await run(
+              ff(),
+              [
+                "-v",
+                "error",
+                "-f",
+                "s16le",
+                "-ar",
+                "16000",
+                "-ac",
+                "1",
+                "-i",
+                "pipe:0",
+                "-af",
+                filter,
+                "-f",
+                "s16le",
+                "pipe:1",
+              ],
+              { input: raw, signal },
+            )
+          : raw;
+        const z = onClock(await emissions(ort, model, input, signal), frames, speed, lead);
+        const result = forceWords(data.rows, z, duration, known);
+        if (result) passes.push(result);
+        const forced = combinePasses(passes, duration);
+        if (!forced) continue;
+        if (!match || forced.anchors.length > match.anchors.length) match = forced;
+        const visible = match.words.filter(
+          (w) => w.time >= match.offset && w.time < match.offset + duration,
+        );
+        if (match.anchors.length >= visible.length) break;
+      }
     } catch (e) {
       signal.throwIfAborted();
       if (!match) throw Error("Local word alignment failed. " + e.message);
-      warnings.push("Using first-pass timing. " + e.message);
+      warnings.push("Retained the best completed pass. " + e.message);
     }
   }
   if (!match)
@@ -433,7 +486,7 @@ async function prepare(job, signal) {
     offset: match.offset,
     anchors: direct,
     estimated: slots.length - direct,
-    method: match.evidence ? "Forced alignment" : "Speech match",
+    method: match.evidence ? (match.passes || 1) + " acoustic passes" : "Speech match",
   };
 }
 
@@ -547,6 +600,33 @@ async function verify(file, job, maps, signal) {
       throw Error("Unexpected frame at " + (i / fps).toFixed(3) + "s");
   }
 }
+function checkSpace(dir, plan, available) {
+  if (available === undefined) {
+    const { bavail, bsize } = fs.statfsSync(dir);
+    available = bavail * bsize;
+  }
+  const required =
+    Math.ceil(((plan.duration * ((plan.fps === 90 ? 87000000 : 58000000) + 512000)) / 8) * 1.05) +
+    134217728;
+  if (available < required)
+    throw Error(
+      "Low disk space · " +
+        path.parse(dir).root +
+        " has " +
+        (available / 1e9).toFixed(2) +
+        " GB free. Allow " +
+        (required / 1e9).toFixed(2) +
+        " GB. Choose another drive in Save to and retry.",
+    );
+  return required;
+}
+function encoderError(problem, code) {
+  if (/no space left|disk full|not enough space|insufficient disk/i.test(problem))
+    return Error("Low disk space · Choose another drive in Save to and retry.");
+  return Error(
+    "FFmpeg stopped (" + code + "). " + (problem.trim() || "Check the output drive and source file."),
+  );
+}
 function render(ws, job, signal, done) {
   let proc,
     count = 0,
@@ -564,7 +644,10 @@ function render(ws, job, signal, done) {
   function fail(err) {
     if (aborted) return;
     aborted = true;
-    proc?.kill();
+    if (proc && proc.exitCode === null) {
+      proc.once("close", () => fs.rm(tmp, { force: true }, () => {}));
+      proc.kill();
+    }
     tell("error:" + err.message);
     ws.close();
     fs.rm(tmp, { force: true, maxRetries: 2 }, () => {});
@@ -620,13 +703,20 @@ function render(ws, job, signal, done) {
       tmp,
     );
     proc = spawn(ff(), args, { windowsHide: true });
-    proc.stderr.on("data", (b) => (problem = (problem + b).slice(-280)));
+    proc.stderr.on("data", (b) => (problem = (problem + b).slice(-1200)));
     proc.on("error", fail);
-    proc.stdin.on("error", fail);
+    proc.stdin.on("error", (err) => {
+      // A closed encoder pipe is a symptom. Wait for stderr and the exit status.
+      if (err.code === "EPIPE" || err.code === "ERR_STREAM_DESTROYED") {
+        setTimeout(() => {
+          if (!ended && !aborted && proc.exitCode === null) fail(encoderError(problem, "closed pipe"));
+        }, 3500).unref();
+      } else fail(err);
+    });
     proc.on("close", async (code) => {
       if (aborted) return;
       try {
-        if (code || count !== total) throw Error(problem || "Encoder stopped");
+        if (code || count !== total) throw encoderError(problem, code);
         tell("checking");
         await verify(tmp, job, maps, signal);
         signal.throwIfAborted();
@@ -654,6 +744,7 @@ function render(ws, job, signal, done) {
       }
       if (count >= total || data.length < 4) throw Error("Unexpected frame");
       if (!proc) start(data.readUInt16BE() !== 0xffd8);
+      if (aborted || proc.stdin.destroyed) return;
       if (proc.stdin.writableLength > 32000000) throw Error("Encoder overloaded");
       const n = ++count;
       proc.stdin.write(data, (e) => {
@@ -687,7 +778,7 @@ function serve() {
   const server = http.createServer(async (req, res) => {
     const reply = (x, code = 200) => {
       if (!res.destroyed && !res.writableEnded) {
-        res.writeHead(code, { "Content-Type": "application/json" });
+        if (!res.headersSent) res.writeHead(code, { "Content-Type": "application/json" });
         res.end(JSON.stringify(x));
       }
     };
@@ -744,6 +835,7 @@ function serve() {
       }
       const job = jobs.get(key) || { key };
       jobs.set(key, job);
+      if (op === "status") return reply({ progress: job.progress });
       if (op === "cancel" || op === "remove") {
         job.ctrl?.abort();
         if (op === "remove") {
@@ -769,7 +861,19 @@ function serve() {
           if (source !== job.file) job.heard = null;
           job.file = source;
         }
-        job.plan = await prepare(job, job.ctrl.signal);
+        const keepAlive = setInterval(() => {
+          if (!res.destroyed && !res.writableEnded) {
+            if (!res.headersSent) res.writeHead(200, { "Content-Type": "application/json" });
+            res.write(" ");
+          }
+        }, 15000);
+        job.progress = "Checking audio and lyrics";
+        try {
+          job.plan = await prepare(job, job.ctrl.signal);
+        } finally {
+          clearInterval(keepAlive);
+          job.progress = null;
+        }
         job.plan.hasAudio = !!job.file;
         if (job.file && !job.uploaded) job.plan.recording = path.basename(job.file);
         if (
@@ -785,6 +889,7 @@ function serve() {
         if (!job.file && !job.silent) throw Error("Audio required");
         job.plan.fps = req.headers["x-fps"] === "90" ? 90 : 60;
         job.ctrl = new AbortController();
+        checkSpace(folder, job.plan);
         job.folder = folder;
         return reply({ ok: true });
       }
@@ -848,6 +953,8 @@ function serve() {
 }
 if (require.main === module) serve();
 module.exports = {
+  checkSpace,
+  encoderError,
   acousticEngine,
   importMp3,
   localSource,

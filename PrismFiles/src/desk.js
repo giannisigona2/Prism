@@ -127,6 +127,7 @@ function stage(job, isPreview, ms, finish) {
   frame.inert = true;
   const payload = {
     ...job.plan,
+    software: !!job.software,
     key: job.key,
     epoch: job.epoch,
     colors: job.plan.colors || job.colors,
@@ -205,7 +206,20 @@ async function prepare(job) {
         ? "Looking up timings"
         : "Matching recordings and vocals";
     draw();
-    job.plan = await api("prepare/" + job.key, JSON.stringify({ id: job.id, silent: job.silent }));
+    const poll = setInterval(async () => {
+      try {
+        const { progress } = await api("status/" + job.key);
+        if (job.loading && progress && progress !== job.state) {
+          job.state = progress;
+          draw();
+        }
+      } catch {}
+    }, 2500);
+    try {
+      job.plan = await api("prepare/" + job.key, JSON.stringify({ id: job.id, silent: job.silent }));
+    } finally {
+      clearInterval(poll);
+    }
     job.state = job.plan.hasAudio ? alignmentLabel(job.plan) : "Silent · Ready to render";
     if (job.plan.title && job.plan.title !== "Spotify track" && !job.file) job.name = job.plan.title;
   } catch (e) {
@@ -360,7 +374,8 @@ q("start").onclick = async () => {
     job.cancelled = false;
     job.options = options();
     for (let i = 0; i < 2 && !job.cancelled; i++) {
-      job.state = i ? "Retrying" : "Starting";
+      job.software = !!i;
+      job.state = i ? "Retrying · Software encoder" : "Starting";
       draw();
       try {
         await api("begin/" + job.key, null, job.options.fps);
@@ -374,7 +389,7 @@ q("start").onclick = async () => {
           (job.plan.warnings.length ? " · Check warnings" : " · Ready");
         break;
       } catch (e) {
-        if (i || job.cancelled) {
+        if (i || job.cancelled || e.message.startsWith("Low disk space")) {
           job.reason = e.message;
           job.state = job.cancelled ? "Cancelled" : "Failed";
         }
