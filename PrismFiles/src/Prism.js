@@ -6199,7 +6199,7 @@ if(S.creatorHost)return;
       "#prism .prism-offline:not([hidden]){position:absolute;z-index:10;top:1%;left:50%;transform:translateX(-50%);max-width:94%;width:max-content;text-align:center;background:#261c15f7;border:1px solid #ffbd6366;border-radius:16px;padding:4px 12px;font:600 clamp(10px,1vw,14px) system-ui;color:#ffdda5}";
     let disconnectedAt = Date.now();
     // created by prism.macroworks.co.uk
-    const releaseLabel = "Prism 17.2 · ",
+    const releaseLabel = "Prism 17.3 · ",
       releaseVersion = releaseLabel.split(" ")[1];
     // created by prism.macroworks.co.uk
     // Only a confirmed in-app update can arm this short-lived, single-use handoff.

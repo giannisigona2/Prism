@@ -9,7 +9,7 @@ const fs = require("node:fs"),
   { pipeline } = require("node:stream/promises"),
   { WebSocketServer } = require("ws"),
   { lookup } = require("./lookup.cjs"),
-  { analyse, align, finish, matches } = require("./timeline.cjs");
+  { analyse, align, finish, matches, forceWords, emissions } = require("./timeline.cjs");
 const root = path.dirname(__dirname),
   home = os.homedir(),
   tracks = path.join(root, "data", "Tracks"),
@@ -98,6 +98,63 @@ async function speech(raw, signal) {
     (s) => s.result || [],
   );
 }
+
+const acousticPacks = [
+  [
+    "https://huggingface.co/Xenova/wav2vec2-base-960h/resolve/a19f851b3d42865797e410752b4c570c871e4825/onnx/model_quantized.onnx",
+    "cd5040c147381580ed73258143dd8e0c28e800a09e74ee42ee2b3e8cb4d760a3",
+    "model.onnx",
+  ],
+  [
+    "https://registry.npmjs.org/onnxruntime-node/-/onnxruntime-node-1.20.1.tgz",
+    "0d8e3928e14fd4e2bdcf4feabbd5db689ba980ccabb9c806f43a303cdc13c5a5",
+    "onnxruntime-node",
+  ],
+  [
+    "https://registry.npmjs.org/onnxruntime-common/-/onnxruntime-common-1.20.1.tgz",
+    "57773ec29c9087ce3441eb9cdd999dfaad3138b1f579930fc8d8198de05e7244",
+    "onnxruntime-common",
+  ],
+];
+async function acousticEngine(signal) {
+  const dest = path.join(engine, "english-ctc-1");
+  if (!fs.existsSync(dest)) {
+    fs.mkdirSync(engine, { recursive: true });
+    const tmp = fs.mkdtempSync(path.join(engine, "install-"));
+    try {
+      for (const [url, sha, name] of acousticPacks) {
+        const r = await fetch(url, { signal: AbortSignal.any([signal, AbortSignal.timeout(300000)]) });
+        if (!r.ok) throw Error("Speech model download failed (" + r.status + "). Retry when connected.");
+        const data = Buffer.from(await r.arrayBuffer());
+        if (crypto.createHash("sha256").update(data).digest("hex") !== sha)
+          throw Error("Speech model checksum mismatch");
+        const file = path.join(tmp, name);
+        fs.writeFileSync(file, data, { flag: "wx" });
+        if (name === "model.onnx") continue;
+        const dir = path.join(tmp, "node_modules", name);
+        fs.mkdirSync(dir, { recursive: true });
+        const parts =
+          name === "onnxruntime-node"
+            ? ["package/bin/napi-v3/win32/x64", "package/dist", "package/package.json"]
+            : [];
+        await run(
+          path.join(process.env.SystemRoot, "System32", "tar.exe"),
+          ["-xzf", file, "-C", dir, "--strip-components=1", ...parts],
+          { signal },
+        );
+        fs.unlinkSync(file);
+      }
+      if (!fs.existsSync(dest)) fs.renameSync(tmp, dest);
+    } finally {
+      fs.rmSync(tmp, { force: true, recursive: true });
+    }
+  }
+  return {
+    ort: require(path.join(dest, "node_modules", "onnxruntime-node")),
+    model: path.join(dest, "model.onnx"),
+  };
+}
+
 const valid = (id) => /^[a-zA-Z0-9]{22}$/.test(id || "");
 function cache(id) {
   if (!valid(id)) return;
@@ -332,11 +389,37 @@ async function prepare(job, signal) {
   id = id || meta.id || findLocal(heard, duration);
   if (!valid(id)) throw Error("Needs link · Paste the matching Spotify link");
   const data = await sheet(id);
-  const match =
-    matches(data.rows, heard, duration, meta.id === id ? meta.offset : undefined) ||
-    matches(data.rows, heard, duration);
-  if (!match) throw Error("Skipped · Cannot verify vocal timing for this recording.");
+  const known = meta.id === id ? meta.offset : undefined;
+  let match = matches(data.rows, heard, duration, known) || matches(data.rows, heard, duration);
+  const lineOnly =
+    !data.words ||
+    /lrclib|line.sync/i.test(data.source || "") ||
+    data.rows.some((r) => !r.slots?.length);
+  const sparse =
+    !match ||
+    match.anchors.length <
+      0.5 * match.words.filter((w) => w.time >= match.offset && w.time < match.offset + duration).length;
+  if (sparse || lineOnly || Math.abs(match.offset - (known ?? 0)) > 1) {
+    try {
+      const { ort, model } = await acousticEngine(signal);
+      const z = await emissions(ort, model, raw, signal);
+      const forced = forceWords(data.rows, z, duration, known);
+      if (forced && (!match || forced.anchors.length > match.anchors.length || lineOnly)) match = forced;
+    } catch (e) {
+      signal.throwIfAborted();
+      if (!match) throw Error("Local word alignment failed. " + e.message);
+      warnings.push("Using first-pass timing. " + e.message);
+    }
+  }
+  if (!match)
+    throw Error(
+      "Skipped · Vocals still do not match after local word alignment. Check the track version.",
+    );
   const rows = align(match, duration);
+  const slots = rows.flatMap((r) => r.slots);
+  const direct = slots.filter((w) => w.basis === "aligned").length;
+  if (match.evidence && data.rows.length > rows.length)
+    warnings.push("Only the matching portion of this recording was timed.");
   if (!rows.length) throw Error("Skipped · No matching vocals");
   return {
     id,
@@ -348,7 +431,9 @@ async function prepare(job, signal) {
     levels,
     warnings,
     offset: match.offset,
-    anchors: match.anchors.length,
+    anchors: direct,
+    estimated: slots.length - direct,
+    method: match.evidence ? "Forced alignment" : "Speech match",
   };
 }
 
@@ -762,4 +847,14 @@ function serve() {
   process.on("SIGTERM", shutdown);
 }
 if (require.main === module) serve();
-module.exports = { importMp3, localSource, prepare, verify, inspect, findLocal, metadata, sheet };
+module.exports = {
+  acousticEngine,
+  importMp3,
+  localSource,
+  prepare,
+  verify,
+  inspect,
+  findLocal,
+  metadata,
+  sheet,
+};

@@ -5,6 +5,31 @@ const { matches, align, finish, analyse } = require("../src/timeline.cjs");
 const words = "bright lights across the city tonight".split(" ");
 const row = (offset = 0) => ({ slots: words.map((word, j) => ({ word, start: offset + j + 0.2, j })) });
 const heard = words.map((word, j) => ({ word, start: j + 0.2, conf: 0.97 }));
+test("local acoustic pass follows uneven vocal attacks from line timing alone", () => {
+  const { forceWords } = require("../src/timeline.cjs");
+  const rows = [{ start: 0, end: 3, text: words.join(" ") }];
+  const labels = "____|ETAONIHSRDLUMWCFGYPBVK'XJQZ";
+  const peaks = [0.8, 1.14, 1.96, 2.24, 2.54, 3.3];
+  const scores = new Float32Array(250 * 32).fill(-10);
+  for (let i = 0; i < 250; i++) scores[i * 32] = 0;
+  words.forEach((w, j) =>
+    [...w.toUpperCase()].forEach((letter, k) => {
+      const i = Math.round(peaks[j] * 50) + k * 2;
+      scores[i * 32] = -10;
+      scores[i * 32 + labels.indexOf(letter)] = 0;
+    }),
+  );
+  const m = forceWords(rows, scores, 5);
+  assert.ok(m);
+  const slots = align(m, 5)[0].slots;
+  assert.equal(slots.length, 6);
+  slots.forEach((s, j) => assert.ok(Math.abs(s.start - peaks[j]) < 0.04));
+  assert.equal(
+    forceWords([{ start: 0, text: "different sentence about orange balloons" }], scores, 5),
+    null,
+  );
+  assert.equal(forceWords(rows, new Float32Array(250 * 32), 5), null);
+});
 test("local alignment recovers a clip offset and brackets a missed word", () => {
   const match = matches(
     [row(8)],

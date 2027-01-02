@@ -6,3 +6,8 @@ from Alpha Cephei and PyPI at first import (Apache License 2.0).
 https://github.com/alphacep/vosk-api
 https://alphacephei.com/vosk/models
 https://www.apache.org/licenses/LICENSE-2.0
+
+Prism Creator downloads the quantized English wav2vec2-base-960h model
+and ONNX Runtime 1.20.1 separately for offline forced alignment.
+https://huggingface.co/Xenova/wav2vec2-base-960h
+https://github.com/microsoft/onnxruntime

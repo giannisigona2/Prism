@@ -51,6 +51,8 @@ const options = () =>
       e.type === "checkbox" ? e.checked : e.value,
     ]),
   );
+const alignmentLabel = (plan) =>
+  plan.method + " · " + plan.anchors + " matched · " + plan.estimated + " estimated";
 function draw() {
   q("list").replaceChildren(
     ...jobs.map((j) => {
@@ -67,7 +69,15 @@ function draw() {
   text(
     "details",
     selected
-      ? [selected.reason, selected.plan?.recording, selected.output, ...(selected.plan?.warnings || [])]
+      ? [
+          selected.reason,
+          selected.plan?.recording,
+          selected.output,
+          selected.plan?.hasAudio &&
+            selected.state !== alignmentLabel(selected.plan) &&
+            alignmentLabel(selected.plan),
+          ...(selected.plan?.warnings || []),
+        ]
           .filter(Boolean)
           .join(" · ")
       : "",
@@ -190,15 +200,13 @@ async function prepare(job) {
       job.uploaded = true;
     }
     job.state = job.file
-      ? "Analysing vocals locally"
+      ? "Aligning vocals locally · May take a few minutes"
       : job.silent
         ? "Looking up timings"
         : "Matching recordings and vocals";
     draw();
     job.plan = await api("prepare/" + job.key, JSON.stringify({ id: job.id, silent: job.silent }));
-    job.state = job.plan.hasAudio
-      ? "Audio aligned · " + job.plan.anchors + " anchors"
-      : "Silent · Ready to render";
+    job.state = job.plan.hasAudio ? alignmentLabel(job.plan) : "Silent · Ready to render";
     if (job.plan.title && job.plan.title !== "Spotify track" && !job.file) job.name = job.plan.title;
   } catch (e) {
     job.reason = e.message;
