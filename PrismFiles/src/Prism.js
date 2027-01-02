@@ -4436,7 +4436,7 @@ THE SOFTWARE.
         dt = Math.max(0, Math.min(0.08, (now - prev) / 1000));
       if (P.data?.item?.uri && P.data.item.uri !== uri) track();
       const requested = isRunning(),
-        playTime = position(now, requested),
+        playTime = S.creatorHost ? P.getProgress()/1000 : position(now, requested),
         playing = requested && !transportClock.hold;
       const capturing = !!recording?.start && !recording.saving;
       if (capturing && recording.ws.readyState === 1 && !!recording.suspended !== !playing) {
@@ -4505,7 +4505,7 @@ THE SOFTWARE.
       }
       const beat = at(beats, t),
         seg = at(segments, t);
-      if(S.creatorHost){levels=S.creatorHost.levels(t);stamp=now;}
+      if(S.creatorHost){const v=S.creatorHost.levels(t);if(levels.seq!=null&&levels.seq!==v.seq)lastOnset=now;levels=v;stamp=now;}
 const live = now - stamp < 125;
       const grid = beat ? Math.exp(-11 * (t - beat.start)) : 0;
       const energy = seg ? Math.min(1, Math.max(0, 1 + seg.loudness_max / 35)) : 0;
@@ -6199,7 +6199,7 @@ if(S.creatorHost)return;
       "#prism .prism-offline:not([hidden]){position:absolute;z-index:10;top:1%;left:50%;transform:translateX(-50%);max-width:94%;width:max-content;text-align:center;background:#261c15f7;border:1px solid #ffbd6366;border-radius:16px;padding:4px 12px;font:600 clamp(10px,1vw,14px) system-ui;color:#ffdda5}";
     let disconnectedAt = Date.now();
     // created by prism.macroworks.co.uk
-    const releaseLabel = "Prism 17.0 · ",
+    const releaseLabel = "Prism 17.1 · ",
       releaseVersion = releaseLabel.split(" ")[1];
     // created by prism.macroworks.co.uk
     // Only a confirmed in-app update can arm this short-lived, single-use handoff.

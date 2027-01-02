@@ -67,7 +67,7 @@ function draw() {
   text(
     "details",
     selected
-      ? [selected.reason, selected.output, ...(selected.plan?.warnings || [])]
+      ? [selected.reason, selected.plan?.recording, selected.output, ...(selected.plan?.warnings || [])]
           .filter(Boolean)
           .join(" · ")
       : "",
@@ -79,7 +79,7 @@ function draw() {
     (!!selected.plan && !selected.output && !selected.reason);
   q("remove").hidden = !selected || selected.loading || selected === active;
   q("cancel").disabled = !active;
-  q("start").disabled = running || !jobs.length;
+  q("start").disabled = running || !jobs.some((j) => j.loading || (j.plan && !j.reason && !j.output));
   text("add", selected?.needs ? "Match" : "Add");
 }
 function select(job) {
@@ -137,7 +137,10 @@ function stage(job, isPreview, ms, finish) {
     if (type === "preview") {
       ctx.drawImage(value, 0, 0);
       value.close();
-      text("hint", job.file ? "Original audio · Local alignment" : "Silent · Add audio in TikTok");
+      text(
+        "hint",
+        job.plan.hasAudio ? "Original audio · Local alignment" : "Silent · Add audio in TikTok",
+      );
       stop();
     }
     if (type === "error") {
@@ -178,15 +181,28 @@ async function prepare(job) {
       await api("upload/" + job.key, job.file);
       job.uploaded = true;
     }
-    job.state = job.file ? "Analysing vocals locally" : "Looking up timings";
+    job.state = job.file
+      ? "Analysing vocals locally"
+      : job.silent
+        ? "Looking up timings"
+        : "Matching recordings and vocals";
     draw();
-    job.plan = await api("prepare/" + job.key, JSON.stringify({ id: job.id }));
-    job.state = job.file ? "Aligned · " + job.plan.anchors + " anchors" : "Silent · Ready to render";
+    job.plan = await api("prepare/" + job.key, JSON.stringify({ id: job.id, silent: job.silent }));
+    job.state = job.plan.hasAudio
+      ? "Audio aligned · " + job.plan.anchors + " anchors"
+      : "Silent · Ready to render";
     if (job.plan.title && job.plan.title !== "Spotify track" && !job.file) job.name = job.plan.title;
   } catch (e) {
     job.reason = e.message;
     job.needs = e.message.startsWith("Needs link");
-    job.state = job.needs ? "Needs link" : e.message.startsWith("Skipped") ? "Skipped" : "Failed";
+    job.noAudio = e.message.startsWith("Needs audio");
+    job.state = job.noAudio
+      ? "Needs audio"
+      : job.needs
+        ? "Needs link"
+        : e.message.startsWith("Skipped")
+          ? "Skipped"
+          : "Failed";
   } finally {
     job.loading = false;
     draw();
@@ -204,6 +220,7 @@ function add(file, id) {
   const j = {
     key: crypto.randomUUID(),
     file,
+    silent: !file && q("silent").checked,
     id,
     epoch: Date.now(),
     name: file?.name || "Track " + id.slice(-6),
@@ -232,7 +249,15 @@ q("links").onsubmit = (e) => {
   q("link").value = "";
 };
 function files(list) {
-  for (const file of list) if (/\.mp4$/i.test(file.name)) add(file);
+  for (const file of list)
+    if (/\.mp4$/i.test(file.name)) {
+      if (selected?.noAudio && !selected.loading) {
+        selected.file = file;
+        selected.noAudio = false;
+        selected.name = file.name;
+        schedule(selected);
+      } else add(file);
+    }
 }
 q("import").onclick = () => q("files").click();
 q("files").onchange = (e) => {
@@ -304,7 +329,9 @@ q("start").onclick = async () => {
           job.frame = stage(job, false, 0, (error, value) => (error ? reject(error) : resolve(value)));
         });
         job.output = out;
-        job.state = job.plan.warnings.length ? "Ready with warnings" : "Ready";
+        job.state =
+          (job.plan.hasAudio ? "With audio" : "Silent") +
+          (job.plan.warnings.length ? " · Check warnings" : " · Ready");
         break;
       } catch (e) {
         if (i || job.cancelled) {

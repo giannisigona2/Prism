@@ -216,11 +216,33 @@ function findLocal(heard, duration) {
     ? candidates[0].id
     : null;
 }
+async function localSource(id, folder, signal) {
+  const candidates = [];
+  for (const dir of new Set([path.join(home, "Videos", "Prism"), folder].filter(Boolean))) {
+    if (!fs.existsSync(dir)) continue;
+    for (const f of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (!f.isFile() || f.name.endsWith(".part.mp4") || !/^Prism-.*\.mp4$/i.test(f.name)) continue;
+      signal.throwIfAborted();
+      const file = path.join(dir, f.name);
+      try {
+        const meta = await inspect(file, signal);
+        if (meta.id === id) candidates.push({ file, ...meta });
+      } catch (e) {
+        signal.throwIfAborted();
+      }
+    }
+  }
+  return candidates.sort((a, b) => b.duration - a.duration || a.offset - b.offset)[0]?.file;
+}
 async function prepare(job, signal) {
   let { id, file } = job;
   const warnings = [];
   if (!file) {
     if (!valid(id)) throw Error("Invalid Spotify link");
+    if (!job.silent)
+      throw Error(
+        "Needs audio · No matching recording with sound. Import the MP4 with audio to continue.",
+      );
     const data = await sheet(id);
     if (data.approx) warnings.push("Length estimated from last lyric");
     return {
@@ -256,7 +278,13 @@ async function prepare(job, signal) {
     { signal },
   );
   const duration = raw.length / 32000;
-  const { levels, gaps } = analyse(raw);
+  const { gaps } = analyse(raw);
+  const levels = String(await run(path.join(root, "Prism.exe"), ["--meter"], { input: raw, signal }))
+    .trim()
+    .split(/\r?\n/)
+    .map((line) => JSON.parse(line));
+  if (levels.length !== Math.ceil(raw.length / 640) || !levels.some((x) => x.level > 0.001))
+    throw Error("Skipped · No audible signal");
   if (gaps.length)
     warnings.push(
       "Possible source gaps kept at " +
@@ -579,7 +607,7 @@ function serve() {
       if (op === "upload") {
         const file = path.join(tmp, key + ".mp4");
         await pipeline(req, fs.createWriteStream(file, { flags: "wx" }));
-        jobs.set(key, { key, file });
+        jobs.set(key, { key, file, uploaded: true });
         return reply({ ok: true });
       }
       const job = jobs.get(key) || { key };
@@ -588,7 +616,7 @@ function serve() {
         job.ctrl?.abort();
         if (op === "remove") {
           jobs.delete(key);
-          if (job.file) fs.rm(job.file, { force: true }, () => {});
+          if (job.uploaded) fs.rm(job.file, { force: true }, () => {});
         }
         return reply({});
       }
@@ -601,7 +629,17 @@ function serve() {
         const opts = JSON.parse(raw);
         job.id = valid(opts.id) ? opts.id : null;
         job.ctrl = new AbortController();
+        job.plan = null;
+        job.silent = opts.silent === true && !job.uploaded;
+        if (!job.uploaded) {
+          const source =
+            !job.silent && job.id ? await localSource(job.id, folder, job.ctrl.signal) : null;
+          if (source !== job.file) job.heard = null;
+          job.file = source;
+        }
         job.plan = await prepare(job, job.ctrl.signal);
+        job.plan.hasAudio = !!job.file;
+        if (job.file && !job.uploaded) job.plan.recording = path.basename(job.file);
         if (
           !job.plan.rows.length ||
           !Number.isFinite(job.plan.duration) ||
@@ -612,6 +650,7 @@ function serve() {
         return reply(job.plan);
       }
       if (op === "begin" && job.plan && !job.busy) {
+        if (!job.file && !job.silent) throw Error("Audio required");
         job.plan.fps = req.headers["x-fps"] === "90" ? 90 : 60;
         job.ctrl = new AbortController();
         job.folder = folder;
@@ -676,4 +715,4 @@ function serve() {
   process.on("SIGTERM", shutdown);
 }
 if (require.main === module) serve();
-module.exports = { prepare, verify, inspect, findLocal, metadata, sheet };
+module.exports = { localSource, prepare, verify, inspect, findLocal, metadata, sheet };

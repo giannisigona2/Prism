@@ -76,7 +76,9 @@ class Pulse {
         double Smooth(double old, double x) { return old+(x-old)*(x>old?.7:.19); }
         long prev;
         public void Update() {
-            long now = clock.ElapsedMilliseconds;
+            UpdateAt(clock.ElapsedMilliseconds);
+        }
+        public void UpdateAt(long now) {
             double dt = Math.Max(1,now-prev); prev=now;
             double n=Math.Max(1,count), rms=Math.Sqrt(l/n);
             if(count==0 && dt < 25) { prev=now-(long)dt; return; }
@@ -252,7 +254,24 @@ class Pulse {
             }
         }
     }
+    // Offline jobs use the same meter with a sample clock and no audio device.
+    static void AnalyseFile() {
+        var meter=new Meter(16000);
+        var reader=new System.IO.BinaryReader(Console.OpenStandardInput());
+        using(var writer=new System.IO.StreamWriter(Console.OpenStandardOutput(),new UTF8Encoding(false))) {
+            long n=0;
+            for(;;) {
+                var bytes=reader.ReadBytes(640);
+                if(bytes.Length==0) break;
+                for(int i=0;i+1<bytes.Length;i+=2) meter.Sample(BitConverter.ToInt16(bytes,i)/32768.0);
+                n+=bytes.Length/2;
+                meter.UpdateAt(n/16);
+                writer.WriteLine(json);
+            }
+        }
+    }
     static void Main(string[] args) {
+        if(args.Length==1 && args[0]=="--meter") { AnalyseFile(); return; }
         if(args.Length==1 && args[0]=="--record") { try { new SongCapture().Record(); } catch { Environment.ExitCode=1; } return; }
         if (Array.IndexOf(args,"--watch")>=0) { Watch(); return; }
         if (Array.IndexOf(args,"--attach")>=0 && Process.GetProcessesByName("Spotify").Length==0) return;

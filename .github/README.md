@@ -1,7 +1,7 @@
 <p align="center"><img src="../PrismFiles/assets/prism.svg" width="90" alt="Prism"></p>
 <h1 align="center">Prism</h1>
 <p align="center">Fullscreen Spotify visuals that move with the beat. Word-synced effects for Spicetify.</p>
-<p align="center"><a href="https://github.com/giannisigona2/Prism/releases/download/v17.0/Prism-17.0.zip"><strong>Download Prism 17.0 for Windows x64</strong></a></p>
+<p align="center"><a href="https://github.com/giannisigona2/Prism/releases/download/v17.1/Prism-17.1.zip"><strong>Download Prism 17.1 for Windows x64</strong></a></p>
 
 | Prism | Christmas | New Year’s Eve |
 | :---: | :---: | :---: |
@@ -13,11 +13,11 @@
 2. Extract the ZIP and run **Setup.bat**. Setup handles Spicetify and keeps existing Prism settings and lyrics.
 3. Open Spotify and click **Prism** in the playback bar. Click **↺** on **Look** to return to Auto.
 
-### Prism Creator · 17.0
+### Prism Creator · 17.1
 
 Open **Prism Creator** from your desktop for vertical 1080p exports at 60 or 90 fps. Requires Edge or Chrome and FFmpeg (`winget install Gyan.FFmpeg`).
 
-- Paste a Spotify link for a **silent** video with timed lyrics. Add sound in your editor.
+- Paste a Spotify link to match a tagged recording in Videos/Prism or your output folder. Missing audio blocks export unless you select **Silent video only**.
 - Import your MP4 to keep its audio and rebuild the visuals. Add a track link if identification fails.
 
 First import downloads ~55 MB for local English vocal alignment. Uncertain words use estimates. Creator skips unverified matches and flags possible audio gaps.

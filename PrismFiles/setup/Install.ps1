@@ -207,7 +207,12 @@ function Fetch-Zip($url,$hash,$folder) {
     Remove-Item -LiteralPath $zip
 }
 function Run-Checked($program,[string[]]$arguments) {
+    # Windows PowerShell redirects native progress messages into the error stream during in-app updates.
+    if (!(Test-Path -LiteralPath $program -PathType Leaf)) { throw "Missing $program" }
+    $global:LASTEXITCODE = -1
+    $ErrorActionPreference = "Continue"
     & $program @arguments
+    $ErrorActionPreference = "Stop"
     if ($LASTEXITCODE -ne 0) { throw "$program failed ($LASTEXITCODE)." }
 }
 # Only the packaged release has an inventory. Never clean a checkout.

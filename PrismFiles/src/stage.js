@@ -61,24 +61,8 @@
       send("ready", views);
     },
     levels(t) {
-      const i = Math.floor(t * 100),
-        x = job.levels[i];
-      if (!x) return { level: 0.15, bass: 0, high: 0, hit: 0, drop: 0, seq: i };
-      let hit = 0,
-        drop = 0;
-      for (let k = 0; k <= Math.min(i, 38); k++) {
-        let v = job.levels[i - k];
-        hit = Math.max(hit, v[3] * Math.exp(-k / 8));
-        drop = Math.max(drop, v[4] * Math.exp(-k / 14));
-      }
-      return {
-        bass: x[0] / 255,
-        level: x[1] / 255,
-        high: x[2] / 255,
-        hit: hit / 255,
-        drop: drop / 255,
-        seq: i,
-      };
+      const i = Math.min(job.levels.length - 1, Math.max(0, Math.floor(t * 50)));
+      return job.levels[i] || { level: 0, bass: 0, high: 0, hit: 0, drop: 0, seq: 0 };
     },
     inspect(canvas, i) {
       let image = canvas;

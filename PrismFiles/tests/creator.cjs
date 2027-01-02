@@ -47,15 +47,19 @@ test("clips word tails at the next line and file boundary", () => {
   assert.equal(rows[0].slots[0].end, 0.4);
   assert.equal(rows[1].end, 0.72);
 });
-test("measures attacks and reports an internal 30 ms gap without editing samples", () => {
+test("links without a matched file never default to a silent export",async()=>{
+  const {prepare}=require("../src/creator.cjs");
+  await assert.rejects(prepare({id:"1122334455667788990011"},new AbortController().signal),/Needs audio/);
+});
+test("reports an internal 30 ms gap without editing samples", () => {
   const samples = Int16Array.from({ length: 32000 }, (_, i) =>
     i >= 16000 && i < 16480 ? 0 : Math.sin(i * 0.03) * 12000,
   );
   const raw = Buffer.from(samples.buffer),
     original = Buffer.from(raw);
-  const { levels, gaps } = analyse(raw);
-  assert.equal(levels.length, 200);
+  const { gaps } = analyse(raw);
+
   assert.deepEqual(gaps, [1]);
-  assert.ok(levels.some((l) => l[3] > 0));
+
   assert.deepEqual(raw, original);
 });

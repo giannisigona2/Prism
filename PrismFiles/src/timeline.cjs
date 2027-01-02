@@ -138,29 +138,15 @@ function finish(rows, duration) {
     })
     .filter((r) => r.start >= 0 && r.start < duration && r.end > r.start);
 }
-// Audio envelopes at 100 Hz. Separate low-band attacks from voice and upper-band energy.
+// Only flag gaps here. Pulse.cs owns all music analysis.
 function analyse(raw) {
   const samples = new Int16Array(raw.buffer, raw.byteOffset, Math.floor(raw.length / 2));
-  const levels = [],
-    gaps = [];
-  let low = 0,
-    mean = 0,
-    last = 0,
-    quiet = -1,
-    cool = 0;
+  const gaps = [];
+  let quiet = -1;
   for (let i = 0; i < samples.length; i += 160) {
-    let bass = 0,
-      full = 0,
-      high = 0;
-    for (let j = i; j < Math.min(samples.length, i + 160); j++) {
-      const v = samples[j] / 32768;
-      low += 0.052 * (v - low);
-      bass += low * low;
-      full += v * v;
-      high += (v - low) ** 2;
-    }
-    const b = Math.sqrt(bass / 160),
-      energy = Math.sqrt(full / 160);
+    let full = 0;
+    for (let j = i; j < Math.min(samples.length, i + 160); j++) full += (samples[j] / 32768) ** 2;
+    const energy = Math.sqrt(full / 160);
     if (energy < 0.00035) {
       if (quiet < 0) quiet = i;
     } else if (quiet >= 0) {
@@ -168,21 +154,7 @@ function analyse(raw) {
       if (quiet > 0 && ms >= 20 && ms <= 150 && energy > 0.004) gaps.push(quiet / 16000);
       quiet = -1;
     }
-    mean += 0.018 * (b - mean);
-    const hit =
-      cool-- <= 0 && b > mean * 1.34 + 0.003 && b > last * 1.15 ? Math.min(1, (b - last) * 22) : 0;
-    if (hit > 0.2) cool = 10;
-    levels.push(
-      [
-        b * 7,
-        energy * 5,
-        Math.sqrt(high / 160) * 6,
-        hit,
-        hit * Math.min(1, (b / (mean + 0.01)) * 0.4),
-      ].map((x) => Math.min(255, Math.round(255 * x))),
-    );
-    last = b;
   }
-  return { levels, gaps };
+  return { gaps };
 }
 module.exports = { matches, align, finish, analyse };
